@@ -1,0 +1,28 @@
+{
+  "id": "sufr-56c84b",
+  "title": "CLAUDE.md has no rule for the changelog's headings",
+  "body": "`CLAUDE.md` sets no rule for the headings in `CHANGELOG.md`, so a bug fix can end up under `### Changed`.\n\n## Proposal\n\n- `CLAUDE.md` names every Keep a Changelog heading, in its order: `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and `### Security`. It says a bug fix goes under `### Fixed`, never under `### Changed`.\n- An audit of `CHANGELOG.md` moves each bug fix filed under `### Changed` to a `### Fixed` section. It covers every release and `## [Unreleased]`.\n- An entry that holds both a design change and a fix is split. The fix becomes its own entry under `### Fixed`.",
+  "type": "task",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T02:40:10.730591798Z",
+  "updated_at": "2026-11-28T02:40:10.730591798Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "96bd1cc",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
