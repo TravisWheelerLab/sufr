@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text, add to the bits per character and so shorten the sort key. The
   warning lists them with their counts and names the first record that
   holds one.
+- Add `libsufr::SuffixArrayAppender` and `sufr append`, which add the
+  sequences of a sequence file to an existing _.sufr_ file. The appender
+  sorts the suffixes of the new sequences and merges them into the
+  existing suffix array, and writes the file that a build of all the
+  sequences writes. A file sorted by a seed mask stays sorted by that
+  mask. The append checks the added sequences as a build without `--dna`
+  does, and fails on any character other than a letter or `*` unless
+  given `--general-alphabet` or `with_general_alphabet(true)`. A file
+  does not record whether it was built with `--dna`, so the append never
+  makes the DNA check.
+  `AppendError` is `#[non_exhaustive]`.
 
 ### Changed
 

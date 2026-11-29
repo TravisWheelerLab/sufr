@@ -140,6 +140,47 @@ $ sufr create -t 8 --log info --write-lcp data/inputs/1.fa -n 2 --dna
 [2026-11-13T19:57:44Z INFO  sufr] Wrote 196 bytes to '1.sufr' in 782.813µs
 ```
 
+### Add sequences to a sufr file
+
+The `append` (`ap`) action adds the sequences of another FASTA/FASTQ file to an existing _.sufr_ file:
+
+```
+$ sufr ap -h
+Add sequences to a sufr file
+
+Usage: sufr append [OPTIONS] <SUFR> <INPUT>
+
+Arguments:
+  <SUFR>   Sufr file
+  <INPUT>  Input file of the sequences to add
+
+Options:
+  -n, --num-partitions <NUM_PARTS>  Subproblem count [default: 1024]
+      --memory-budget <MIB>         The extra memory budget (in MiB) during merging; default: size of the text
+  -o, --output <OUTPUT>             Output file; default: replace SUFR
+  -D, --sequence-delimiter <DELIM>  Character that separates the sequences of SUFR [default: %]
+      --general-alphabet            Allow any character in INPUT: by default, one that is not a nucleotide or amino-acid code is an error
+  -t, --threads <THREADS>           Number of threads
+      --log <LOG>                   Log level [possible values: info, debug]
+      --log-file <LOG_FILE>         Log file
+  -h, --help                        Print help
+```
+
+The result is byte for byte the file that `sufr create` writes for the old sequences followed by the new ones, with the `--starts`, `--soft-mask`, `--seed-mask` and `--write-lcp` settings of the existing file.
+`sufr append` sorts the suffixes of the new sequences, merges them into the existing suffix array, and writes the whole file again.
+Without `-o`, the new file replaces _SUFR_ once it is complete:
+
+```
+$ sufr create --dna -o genome.sufr chr1.fa
+$ sufr append genome.sufr chr2.fa
+```
+
+`sufr append` fails, as `sufr create` does, if an added sequence holds a character that is not a nucleotide code, an amino-acid code or `*`.
+It checks only the added sequences. Pass `--general-alphabet` to add sequences with other characters.
+`sufr create --dna` makes a stricter check, but sufr does not write that flag into the file, so `sufr append` does not make the stricter check.
+`sufr append` also fails if the file was built without `--seed-mask` and the text holds a byte that sorts between `$` and the delimiter, which cannot happen with the default delimiter `%`.
+For a file built with `--seed-mask`, it fails if the new sequences add so many distinct bytes that the 64-bit sort key can no longer hold the mask.
+
 ### Summarize a sufr file
 
 Use the `summarize` (`su`) action to view metadata about a _.sufr_ file:

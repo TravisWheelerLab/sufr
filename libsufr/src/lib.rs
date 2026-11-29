@@ -9,15 +9,17 @@
 //!
 //! [^patro]: <https://doi.org/10.4230/LIPIcs.WABI.2023.16>
 //!
-//! Use [SuffixArrayBuilder] to create a suffix array and [SuffixArray] to
-//! read one. A file holds 32-bit or 64-bit values depending on the length
-//! of its text, and [SuffixArray] reads either.
+//! Use [SuffixArrayBuilder] to create a suffix array, [SuffixArrayAppender]
+//! to add sequences to one, and [SuffixArray] to read one. A file holds
+//! 32-bit or 64-bit values depending on the length of its text, and
+//! [SuffixArray] reads either.
 //!
 //! ## Authors
 //! * Ken Youens-Clark <kyclark@gmail.com>
 //! * Jack Roddy <jroddy@arizona.edu>
 //! * Travis Wheeler <twheeler@arizona.edu>
 
+mod append;
 mod build;
 mod error;
 mod format;
@@ -27,8 +29,9 @@ mod search;
 mod source;
 mod typed;
 
+pub use append::SuffixArrayAppender;
 pub use build::SuffixArrayBuilder;
-pub use error::{BuildError, InvalidSeedMask, OpenError, QueryError};
+pub use error::{AppendError, BuildError, InvalidSeedMask, OpenError, QueryError};
 pub use format::{Header, SeedMask, SoftMask};
 pub use search::{Extraction, Hits, Location};
 pub use typed::SourceKind;

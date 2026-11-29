@@ -127,6 +127,59 @@ pub(crate) fn show_counts(characters: &[(u8, u64)]) -> String {
     shown.join(", ")
 }
 
+/// An error appending sequences to a _.sufr_ file.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum AppendError {
+    /// The existing _.sufr_ file could not be opened or read.
+    Open(OpenError),
+
+    /// The sequence file could not be read, or the output file could not
+    /// be written.
+    Build(BuildError),
+
+    /// The file and the sequences cannot be merged, and the suffix array
+    /// of all the sequences has to be built instead.
+    Unsupported {
+        /// Why they cannot be merged.
+        reason: String,
+    },
+}
+
+impl Display for AppendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AppendError::Open(e) => write!(f, "{e}"),
+            AppendError::Build(e) => write!(f, "{e}"),
+            AppendError::Unsupported { reason } => {
+                write!(f, "cannot append: {reason}")
+            }
+        }
+    }
+}
+
+impl Error for AppendError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            AppendError::Open(e) => e.source(),
+            AppendError::Build(e) => e.source(),
+            AppendError::Unsupported { .. } => None,
+        }
+    }
+}
+
+impl From<OpenError> for AppendError {
+    fn from(e: OpenError) -> Self {
+        AppendError::Open(e)
+    }
+}
+
+impl From<BuildError> for AppendError {
+    fn from(e: BuildError) -> Self {
+        AppendError::Build(e)
+    }
+}
+
 /// An error opening a _.sufr_ file.
 #[derive(Debug)]
 #[non_exhaustive]
