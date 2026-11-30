@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sequence; the build now refuses it.
 - `sufr` prints warnings to stderr when `--log` is not given. It used
   to log nothing without `--log`.
+- `sufr create` caches an LCP only when the call that found it compared
+  at least 1,024 bytes itself. In 0.8.0, a call that compared a few bytes
+  after a long skip also cached its LCP, and inside long runs of `N` the
+  merge sort replaced a cache entry on nearly every call. hg38 without
+  `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
+  is unchanged.
 
 ## 0.8.0 - 2026-11-25
 
