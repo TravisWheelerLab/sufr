@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-30T17:57:50.229093612Z",
-  "updated_at": "2026-11-30T17:57:59.972050058Z",
+  "updated_at": "2026-11-30T18:24:00.90756665Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -22,9 +22,10 @@
       "id": "021a0eb2",
       "at": "2026-11-30T17:57:59.939551842Z",
       "author": "Jeb Rosen/cb365e53",
-      "text": "Committed as `ce6c76b` on branch `worktree-release-workflows`, based on `dev` at `658bb00`, for review. Checked locally: the YAML parses, the version grep prints 0.8.0 for both crates, and `generate_markdown_table` builds the table from the six asset names the workflow uploads. No workflow run has exercised it; the aarch64 Linux cross-build with `zstd-sys` is the part most likely to need a fix.",
+      "text": "Committed as `fc1501f` on branch `worktree-release-workflows`, based on `dev` at `658bb00`, for review. Only the tag and release jobs get `contents: write`, and builds use `--locked`. A second commit, `1e5f30a`, runs `rust.yml` on `macos-latest` as well as Ubuntu, so CI tests `lcp_neon` on Apple Silicon. Checked locally: the YAML parses, the version grep prints 0.8.0 for both crates, and `generate_markdown_table` builds the table from the six asset names the workflow uploads. No workflow run has exercised either file. The Linux binaries need glibc 2.34 or newer, and the user chose to leave that alone for now.",
       "commit": "ce6c76b",
-      "branch": "worktree-release-workflows"
+      "branch": "worktree-release-workflows",
+      "edited_at": "2026-11-30T18:24:00.907566072Z"
     }
   ],
   "stamps": {
