@@ -38,6 +38,20 @@ pub enum BuildError {
         /// The most characters a mask may span.
         max_span: usize,
     },
+
+    /// The text holds characters that are not nucleotide or amino-acid
+    /// codes, or was given as DNA and holds characters that are not
+    /// nucleotide codes.
+    Alphabet {
+        /// Whether the text was given as DNA.
+        dna: bool,
+        /// Each such character and how many times it occurs.
+        characters: Vec<(u8, u64)>,
+        /// The name of the first sequence that holds one.
+        record: String,
+        /// The position in that sequence of its first one, from 1.
+        position: usize,
+    },
 }
 
 impl Display for BuildError {
@@ -57,6 +71,32 @@ impl Display for BuildError {
                 "a seed mask for this text may have at most {max_weight} care \
                  positions and span at most {max_span} characters"
             ),
+            BuildError::Alphabet {
+                dna,
+                characters,
+                record,
+                position,
+            } => {
+                let (what, advice) = if *dna {
+                    (
+                        "the input was given as DNA and has characters that are \
+                         not nucleotide codes",
+                        "build without --dna",
+                    )
+                } else {
+                    (
+                        "the input has characters that are not nucleotide or \
+                         amino-acid codes",
+                        "pass --general-alphabet if the text is meant to hold them",
+                    )
+                };
+                write!(
+                    f,
+                    "{what}: {}; the first is at position {position} of record \
+                     '{record}'; check the sequence file, or {advice}",
+                    show_counts(characters)
+                )
+            }
         }
     }
 }
@@ -66,9 +106,25 @@ impl Error for BuildError {
         match self {
             BuildError::Input { source, .. } => Some(source.as_ref()),
             BuildError::Io { source, .. } => Some(source),
-            BuildError::MaskLength { .. } => None,
+            BuildError::MaskLength { .. } | BuildError::Alphabet { .. } => None,
         }
     }
+}
+
+/// `characters` and their counts as text, as in `'>' (2), 0x1f (1)`:
+/// printable ASCII in quotes, any other byte in hex.
+pub(crate) fn show_counts(characters: &[(u8, u64)]) -> String {
+    let shown: Vec<String> = characters
+        .iter()
+        .map(|&(b, count)| {
+            if b.is_ascii_graphic() || b == b' ' {
+                format!("'{}' ({count})", b as char)
+            } else {
+                format!("{b:#04x} ({count})")
+            }
+        })
+        .collect();
+    shown.join(", ")
 }
 
 /// An error opening a _.sufr_ file.

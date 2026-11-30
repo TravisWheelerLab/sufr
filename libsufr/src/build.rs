@@ -1,10 +1,10 @@
 use crate::{
-    error::BuildError,
+    error::{show_counts, BuildError},
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
 };
-use log::info;
+use log::{info, warn};
 use needletail::parse_fastx_file;
 use rayon::prelude::*;
 use std::{
@@ -23,6 +23,21 @@ use thread_local::ThreadLocal;
 /// the text.
 const SENTINEL_CHARACTER: u8 = b'$';
 
+/// The nucleotide codes: the bases, then N and the other IUPAC ambiguity
+/// codes.
+const NUCLEOTIDE_CODES: &[u8] = b"ACGTUNRYKMSWBDHV";
+
+/// The amino-acid codes: the 20 standard ones, then the ambiguity codes
+/// B, Z, J and X, then U and O (selenocysteine and pyrrolysine).
+const AMINO_ACID_CODES: &[u8] = b"ACDEFGHIKLMNPQRSTVWYBZJXUO";
+
+/// The stop codon in a translated protein sequence.
+const STOP_CODE: u8 = b'*';
+
+/// A byte is rare when it makes up fewer than one in this many of the
+/// bytes of the text.
+const RARE_ONE_IN: u64 = 1_000_000;
+
 /// Configuration and construction of a _.sufr_ file.
 ///
 /// Start from a sequence file with [`SuffixArrayBuilder::from_sequence_file`],
@@ -31,6 +46,12 @@ pub struct SuffixArrayBuilder {
     text: Vec<u8>,
     sequences: Vec<(usize, String)>,
     soft_mask: SoftMask,
+
+    /// Whether the text must hold only nucleotide codes.
+    dna: bool,
+
+    /// Whether the text may hold any byte.
+    general_alphabet: bool,
 
     /// The first bytes of the indexed suffixes besides the sentinel, in
     /// order, or `None` for every suffix.
@@ -96,6 +117,8 @@ impl SuffixArrayBuilder {
             text,
             sequences,
             soft_mask: SoftMask::Fold,
+            dna: false,
+            general_alphabet: false,
             starts: None,
             seed_mask: None,
             num_partitions: 1024,
@@ -109,6 +132,33 @@ impl SuffixArrayBuilder {
     /// (default: `SoftMask::Fold`).
     pub fn with_soft_mask(mut self, soft_mask: SoftMask) -> Self {
         self.soft_mask = soft_mask;
+        self
+    }
+
+    /// Set whether the text may hold any byte (default: `false`).
+    ///
+    /// By default the build fails with [`BuildError::Alphabet`] when a
+    /// sequence holds a character that is not a nucleotide code, an
+    /// amino-acid code or `*`, so anything but an ASCII letter or `*`.
+    /// The check is made before any sorting.
+    ///
+    /// A header line joined to a sequence line is legal FASTA, and its
+    /// characters are read as sequence. With them the text has more
+    /// distinct bytes, so the sort key covers fewer characters and the
+    /// build is slower.
+    ///
+    /// This option does not lift the check of [`Self::with_dna`].
+    pub fn with_general_alphabet(mut self, general_alphabet: bool) -> Self {
+        self.general_alphabet = general_alphabet;
+        self
+    }
+
+    /// Set whether the text is DNA (default: `false`). The build of a DNA
+    /// text fails with [`BuildError::Alphabet`] when a sequence holds a
+    /// character that is not a nucleotide code: one of `ACGTUN` or the
+    /// IUPAC ambiguity codes `RYKMSWBDHV`, in either case.
+    pub fn with_dna(mut self, dna: bool) -> Self {
+        self.dna = dna;
         self
     }
 
@@ -175,10 +225,33 @@ impl SuffixArrayBuilder {
     /// write it to `path`.
     fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
         let mut text = mem::take(&mut self.text);
-        let occupancy = normalize(&mut text, self.soft_mask);
+        let delimiter = delimiter(&text, &self.sequences);
+        let allowed = if self.dna {
+            Some(allowed_table(NUCLEOTIDE_CODES, delimiter))
+        } else if self.general_alphabet {
+            None
+        } else {
+            // the two sets of codes come to every letter, A to Z
+            let codes = [NUCLEOTIDE_CODES, AMINO_ACID_CODES, &[STOP_CODE]].concat();
+            Some(allowed_table(&codes, delimiter))
+        };
+        let normalized = normalize(&mut text, self.soft_mask, allowed.as_ref());
         let text = text.as_slice();
+        if let (Some(allowed), Some(at)) = (&allowed, normalized.first_refused) {
+            let (record, position) = record_at(&self.sequences, at);
+            return Err(BuildError::Alphabet {
+                dna: self.dna,
+                characters: present(&normalized.before, |b| !allowed[b as usize]),
+                record,
+                position,
+            });
+        }
+        let counts = &normalized.after;
+        if let Some(warning) = rare_warning(text, &self.sequences, counts, delimiter) {
+            warn!("{warning}");
+        }
         let keep = keep_table(self.starts.as_deref());
-        let packing = Packing::from_occupancy(occupancy);
+        let packing = Packing::from_occupancy(counts.map(|count| count > 0));
         match &self.seed_mask {
             None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
             Some(mask) => {
@@ -437,9 +510,26 @@ impl SuffixArrayBuilder {
     }
 }
 
-/// Rewrite the lowercase bytes of `text` as `soft_mask` says, and return
-/// which bytes occur.
-fn normalize(text: &mut [u8], soft_mask: SoftMask) -> [bool; 256] {
+/// What `normalize` found in the text.
+struct Normalized {
+    /// The number of each byte in the text as it was read.
+    before: [u64; 256],
+
+    /// The number of each byte in the rewritten text.
+    after: [u64; 256],
+
+    /// The position of the first byte that is not allowed, if any.
+    first_refused: Option<usize>,
+}
+
+/// Rewrite the lowercase bytes of `text` as `soft_mask` says, and count
+/// its bytes. With `allowed`, also find the first byte, before the
+/// rewrite, that it does not mark.
+fn normalize(
+    text: &mut [u8],
+    soft_mask: SoftMask,
+    allowed: Option<&[bool; 256]>,
+) -> Normalized {
     let now = Instant::now();
     let mut table = [0u8; 256];
     for (b, to) in table.iter_mut().enumerate() {
@@ -451,27 +541,180 @@ fn normalize(text: &mut [u8], soft_mask: SoftMask) -> [bool; 256] {
             SoftMask::Replace(with) => with,
         };
     }
-    let occupancy = text
+    let (before, first_refused) = text
         .par_chunks_mut(CHUNK_SIZE)
-        .map(|chunk| {
-            let mut occupancy = [false; 256];
-            for b in chunk {
-                *b = table[*b as usize];
-                occupancy[*b as usize] = true;
+        .enumerate()
+        .map(|(i, chunk)| {
+            let counts = count_bytes(chunk);
+            let occurs = |b: usize| counts[b] > 0;
+            let first_refused = allowed
+                .filter(|allowed| (0..256).any(|b| occurs(b) && !allowed[b]))
+                .and_then(|allowed| chunk.iter().position(|&b| !allowed[b as usize]))
+                .map(|at| i * CHUNK_SIZE + at);
+
+            // skip a chunk with no byte that the soft mask rewrites
+            if (0..256).any(|b| occurs(b) && table[b] != b as u8) {
+                for b in chunk {
+                    *b = table[*b as usize];
+                }
             }
-            occupancy
+            (counts, first_refused)
         })
         .reduce(
-            || [false; 256],
-            |mut total, occupancy| {
-                for (total, seen) in total.iter_mut().zip(occupancy) {
-                    *total |= seen;
+            || ([0; 256], None),
+            |(mut total, first), (counts, other)| {
+                for (total, count) in total.iter_mut().zip(counts) {
+                    *total += count;
                 }
-                total
+                // min would put None first
+                let first = match (first, other) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
+                (total, first)
             },
         );
+    let mut after = [0; 256];
+    for (b, count) in before.iter().enumerate() {
+        after[table[b] as usize] += count;
+    }
     info!("Normalized the text in {:?}", now.elapsed());
-    occupancy
+    Normalized {
+        before,
+        after,
+        first_refused,
+    }
+}
+
+/// The number of each byte in `chunk`.
+//
+// four tables, so that the adds for a run of one byte need not wait on
+// one another
+fn count_bytes(chunk: &[u8]) -> [u64; 256] {
+    let mut tables = [[0u64; 256]; 4];
+    let mut quads = chunk.chunks_exact(4);
+    for quad in &mut quads {
+        tables[0][quad[0] as usize] += 1;
+        tables[1][quad[1] as usize] += 1;
+        tables[2][quad[2] as usize] += 1;
+        tables[3][quad[3] as usize] += 1;
+    }
+    for &b in quads.remainder() {
+        tables[0][b as usize] += 1;
+    }
+    let mut counts = [0; 256];
+    for table in tables {
+        for (total, count) in counts.iter_mut().zip(table) {
+            *total += count;
+        }
+    }
+    counts
+}
+
+/// The bytes with a nonzero count in `counts` that `wanted` picks, each
+/// with its count.
+fn present(counts: &[u64; 256], wanted: impl Fn(u8) -> bool) -> Vec<(u8, u64)> {
+    (0..=255u8)
+        .map(|b| (b, counts[b as usize]))
+        .filter(|&(b, count)| count > 0 && wanted(b))
+        .collect()
+}
+
+/// The byte between the first two sequences of `text`, if it has two.
+fn delimiter(text: &[u8], sequences: &[(usize, String)]) -> Option<u8> {
+    let (start, _) = sequences.get(1)?;
+    text.get(start.checked_sub(1)?).copied()
+}
+
+/// The bytes a text may hold: `codes` in either case, the sentinel and
+/// `delimiter`.
+fn allowed_table(codes: &[u8], delimiter: Option<u8>) -> [bool; 256] {
+    let mut allowed = [false; 256];
+    for &b in codes {
+        allowed[b as usize] = true;
+        allowed[b.to_ascii_lowercase() as usize] = true;
+    }
+    allowed[SENTINEL_CHARACTER as usize] = true;
+    if let Some(delimiter) = delimiter {
+        allowed[delimiter as usize] = true;
+    }
+    allowed
+}
+
+/// The name of the sequence that holds position `at` of the text, and the
+/// position within that sequence, from 1.
+fn record_at(sequences: &[(usize, String)], at: usize) -> (String, usize) {
+    let after = sequences.partition_point(|(start, _)| *start <= at);
+    match after.checked_sub(1).and_then(|i| sequences.get(i)) {
+        Some((start, name)) => (name.clone(), at - start + 1),
+        None => (String::new(), at + 1),
+    }
+}
+
+/// The number of bits for each character of a text with `distinct`
+/// distinct bytes.
+fn bits_per_char(distinct: usize) -> u32 {
+    distinct.next_power_of_two().trailing_zeros().max(1)
+}
+
+/// The rare bytes of a text with these byte `counts`, each with its
+/// count, and the bits per character of the text without them. `None`
+/// unless the text would take fewer bits per character without them.
+///
+/// A byte is rare when it makes up fewer than 1 in `RARE_ONE_IN` of the
+/// text, and the sentinel and `delimiter` are never rare.
+//
+// a text shorter than RARE_ONE_IN bytes has no rare bytes, so a small
+// input is never reported
+fn rare_bytes(
+    counts: &[u64; 256],
+    delimiter: Option<u8>,
+) -> Option<(Vec<(u8, u64)>, u32)> {
+    let total: u64 = counts.iter().sum();
+    let rare = present(counts, |b| {
+        let count = counts[b as usize] as u128;
+        b != SENTINEL_CHARACTER
+            && Some(b) != delimiter
+            && count * (RARE_ONE_IN as u128) < total as u128
+    });
+    let distinct = present(counts, |_| true).len();
+    let bits = bits_per_char(distinct - rare.len());
+    (bits < bits_per_char(distinct)).then_some((rare, bits))
+}
+
+/// A warning that `text` takes more bits per character because of rare
+/// bytes, if it does: see `rare_bytes`. `counts` are the byte counts of
+/// `text`.
+fn rare_warning(
+    text: &[u8],
+    sequences: &[(usize, String)],
+    counts: &[u64; 256],
+    delimiter: Option<u8>,
+) -> Option<String> {
+    let (rare, fewer_bits) = rare_bytes(counts, delimiter)?;
+    let bits = bits_per_char(present(counts, |_| true).len());
+    let mut is_rare = [false; 256];
+    for &(b, _) in &rare {
+        is_rare[b as usize] = true;
+    }
+    // a second pass over the text, taken only when there is a warning
+    let first = text
+        .par_iter()
+        .position_first(|&b| is_rare[b as usize])
+        .map(|at| {
+            let (record, position) = record_at(sequences, at);
+            format!("; the first is at position {position} of record '{record}'")
+        })
+        .unwrap_or_default();
+    Some(format!(
+        "the text has rare characters, so each character takes {bits} bits \
+         instead of {fewer_bits} and a key covers {} characters instead of {}; \
+         the build will be slower. They are: {}{first}. Each is fewer than 1 \
+         in {RARE_ONE_IN} of the text; check the sequence file.",
+        64 / bits,
+        64 / fewer_bits,
+        show_counts(&rare),
+    ))
 }
 
 /// The first bytes of the suffixes that are indexed: `starts` and the
@@ -599,7 +842,7 @@ impl Packing {
                 distinct += 1;
             }
         }
-        let bits_per_char = distinct.next_power_of_two().trailing_zeros().max(1);
+        let bits_per_char = bits_per_char(distinct);
         let chars_per_key = 64 / bits_per_char as usize;
         let chars_per_bucket = (BUCKET_BITS / bits_per_char) as usize;
         let key_pad_bits = 64 - bits_per_char * chars_per_key as u32;
@@ -1334,8 +1577,9 @@ fn find_lcp(
 #[cfg(test)]
 mod test {
     use super::{
-        counting_sort, cut_partitions, find_lcp, keep_table, normalize,
-        read_sequence_file, turns, KeyScheme, MaskedKeys, Packing, SuffixArrayBuilder,
+        allowed_table, counting_sort, cut_partitions, find_lcp, keep_table, normalize,
+        rare_bytes, rare_warning, read_sequence_file, turns, KeyScheme, MaskedKeys,
+        Packing, SuffixArrayBuilder, AMINO_ACID_CODES, NUCLEOTIDE_CODES, STOP_CODE,
     };
     use crate::{
         error::BuildError,
@@ -1343,7 +1587,7 @@ mod test {
         SuffixArray,
     };
     use pretty_assertions::assert_eq;
-    use std::path::Path;
+    use std::{io::Write, path::Path};
     use tempfile::NamedTempFile;
 
     type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
@@ -1383,9 +1627,266 @@ mod test {
         ];
         for (soft_mask, expected) in cases {
             let mut text = b"ACgt%n$".to_vec();
-            normalize(&mut text, soft_mask);
+            let normalized = normalize(&mut text, soft_mask, None);
             assert_eq!(text, expected, "{soft_mask:?}");
+            assert_eq!(normalized.before, counts(b"ACgt%n$"), "{soft_mask:?}");
+            assert_eq!(normalized.after, counts(expected), "{soft_mask:?}");
+            assert_eq!(normalized.first_refused, None);
         }
+    }
+
+    fn counts(text: &[u8]) -> [u64; 256] {
+        let mut counts = [0; 256];
+        for &b in text {
+            counts[b as usize] += 1;
+        }
+        counts
+    }
+
+    #[test]
+    fn normalize_finds_the_first_byte_not_allowed() {
+        let mut allowed = [false; 256];
+        for &b in b"ACGTacgt$" {
+            allowed[b as usize] = true;
+        }
+        // the bytes are judged before the soft mask rewrites them, and
+        // text longer than one chunk is cut into several
+        let mut text = b"ACgt".repeat(300_000);
+        text.push(b'$');
+        let mut masked = text.clone();
+        let normalized =
+            normalize(&mut masked, SoftMask::Replace(b'N'), Some(&allowed));
+        assert_eq!(normalized.first_refused, None);
+        for at in [1_100_000, 700_003, 5] {
+            text[at] = b'x';
+            let normalized = normalize(&mut text, SoftMask::Preserve, Some(&allowed));
+            assert_eq!(normalized.first_refused, Some(at));
+        }
+    }
+
+    /// How the alphabet of a text is checked.
+    #[derive(Clone, Copy, Debug)]
+    enum Check {
+        Default,
+        Dna,
+        General,
+    }
+
+    fn with_check(builder: SuffixArrayBuilder, check: Check) -> SuffixArrayBuilder {
+        match check {
+            Check::Default => builder,
+            Check::Dna => builder.with_dna(true),
+            Check::General => builder.with_general_alphabet(true),
+        }
+    }
+
+    /// The error of building `text` under `check`, if it fails.
+    fn build_error(
+        text: &[u8],
+        sequences: &[(usize, &str)],
+        check: Check,
+    ) -> Option<BuildError> {
+        let sequences = sequences
+            .iter()
+            .map(|&(start, name)| (start, name.to_string()))
+            .collect();
+        let outfile = NamedTempFile::new().unwrap();
+        with_check(SuffixArrayBuilder::new(text.to_vec(), sequences), check)
+            .build_to_file(outfile.path())
+            .err()
+    }
+
+    #[test]
+    fn the_default_alphabet_is_the_letters_and_the_stop_code() {
+        let codes = [NUCLEOTIDE_CODES, AMINO_ACID_CODES, &[STOP_CODE]].concat();
+        let allowed = allowed_table(&codes, Some(b'%'));
+        for b in 0..=255u8 {
+            let expected = b.is_ascii_alphabetic() || b"*%$".contains(&b);
+            assert_eq!(allowed[b as usize], expected, "{b:#04x}");
+        }
+    }
+
+    #[test]
+    fn nucleotide_and_amino_acid_codes_build_by_default() {
+        let one = [(0, "one")];
+        for text in [
+            b"ACGTUNRYKMSWBDHV$".as_slice(),
+            b"acgtunrykmswbdhv$",
+            b"ACDEFGHIKLMNPQRSTVWYBZJXUO*$",
+            b"acdefghiklmnpqrstvwybzjxuo*$",
+        ] {
+            let err = build_error(text, &one, Check::Default);
+            assert!(err.is_none(), "{err:?}");
+        }
+        // the delimiter, whatever it is
+        let two = [(0, "one"), (5, "two")];
+        for check in [Check::Default, Check::Dna] {
+            assert!(build_error(b"ACGT%acgt$", &two, check).is_none());
+            assert!(build_error(b"ACGT|acgt$", &two, check).is_none());
+        }
+    }
+
+    #[test]
+    fn other_characters_are_refused_by_default() {
+        let two = [(0, "one"), (5, "two")];
+        for (text, refused, position) in [
+            (b"ACGT%AC-T$", b'-', 3),
+            (b"ACGT%ACG.$", b'.', 4),
+            (b"ACGT%1CGT$", b'1', 1),
+            (b"ACGT%AC T$", b' ', 3),
+            (b"ACGT%AC>T$", b'>', 3),
+            (b"ACGT%AC=T$", b'=', 3),
+            (b"ACGT%AC_T$", b'_', 3),
+            (b"ACGT%ACG\x1f$", 0x1f, 4),
+            (b"ACGT%ACG\xff$", 0xff, 4),
+        ] {
+            for check in [Check::Default, Check::Dna] {
+                match build_error(text, &two, check) {
+                    Some(BuildError::Alphabet {
+                        dna,
+                        characters,
+                        record,
+                        position: found,
+                    }) => {
+                        assert_eq!(dna, matches!(check, Check::Dna));
+                        assert_eq!(characters, [(refused, 1)]);
+                        assert_eq!(record, "two");
+                        assert_eq!(found, position);
+                    }
+                    other => panic!("{other:?}"),
+                }
+            }
+            // and the general alphabet takes any of them
+            let err = build_error(text, &two, Check::General);
+            assert!(err.is_none(), "{err:?}");
+        }
+        let any_bytes = b"AC-T 01_=>.e*\xff\x80~\x1f$";
+        assert!(build_error(any_bytes, &[(0, "one")], Check::General).is_none());
+    }
+
+    #[test]
+    fn dna_refuses_amino_acid_codes() {
+        let two = [(0, "one"), (5, "two")];
+        match build_error(b"ACGT%AeF*$", &two, Check::Dna) {
+            Some(BuildError::Alphabet {
+                dna: true,
+                characters,
+                record,
+                position: 2,
+            }) => {
+                assert_eq!(characters, [(b'*', 1), (b'F', 1), (b'e', 1)]);
+                assert_eq!(record, "two");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(build_error(b"ACGT%AeF*$", &two, Check::Default).is_none());
+    }
+
+    #[test]
+    fn a_header_joined_to_a_sequence_line_is_refused() -> Result<()> {
+        // the file of r2 had no final newline, so the header of r3
+        // follows its last base on the same line
+        let mut fasta = NamedTempFile::new()?;
+        write!(
+            fasta,
+            ">r1\nACGT\nacgt\n>r2 x\nGGATC>r3.c_1 len=8\nACGTACGT\n"
+        )?;
+        fasta.flush()?;
+        let build = |check| {
+            let outfile = NamedTempFile::new().unwrap();
+            let builder = SuffixArrayBuilder::from_sequence_file(fasta.path(), b'%');
+            with_check(builder.unwrap(), check).build_to_file(outfile.path())
+        };
+        assert_eq!(
+            build(Check::Default).unwrap_err().to_string(),
+            "the input has characters that are not nucleotide or amino-acid \
+             codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), '=' (1), \
+             '>' (1), '_' (1); the first is at position 6 of record 'r2'; \
+             check the sequence file, or pass --general-alphabet if the text \
+             is meant to hold them"
+        );
+        assert_eq!(
+            build(Check::Dna).unwrap_err().to_string(),
+            "the input was given as DNA and has characters that are not \
+             nucleotide codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+             '=' (1), '>' (1), '_' (1), 'e' (1), 'l' (1); the first is at \
+             position 6 of record 'r2'; check the sequence file, or build \
+             without --dna"
+        );
+        assert!(build(Check::General).is_ok());
+        Ok(())
+    }
+
+    /// A DNA text of two sequences, a million bytes or more, with `extra`
+    /// written into the second sequence at its 100th character.
+    fn long_text(extra: &[u8]) -> (Vec<u8>, Vec<(usize, String)>) {
+        let mut text = b"ACGGTNAC".repeat(100_000);
+        text.push(b'%');
+        let start = text.len();
+        text.extend(b"TTGCAGCA".repeat(50_000));
+        text.push(b'$');
+        text[start + 99..start + 99 + extra.len()].copy_from_slice(extra);
+        (
+            text,
+            vec![(0, "one".to_string()), (start, "two".to_string())],
+        )
+    }
+
+    #[test]
+    fn test_rare_bytes() {
+        let rare = |text: &[u8]| rare_bytes(&counts(text), Some(b'%'));
+
+        // $ % A C G N T take 3 bits, and one more byte still does
+        assert_eq!(rare(&long_text(b"").0), None);
+        assert_eq!(rare(&long_text(b">").0), None);
+
+        // a ninth byte takes them to 4 bits
+        assert_eq!(
+            rare(&long_text(b">s").0),
+            Some((vec![(b'>', 1), (b's', 1)], 3))
+        );
+
+        // the sentinel and the delimiter occur once each and are not rare
+        let (text, _) = long_text(b">r3 len=8");
+        let (bytes, bits) = rare(&text).unwrap();
+        assert_eq!(
+            bytes.iter().map(|&(b, _)| b).collect::<Vec<_>>(),
+            b" 38=>elnr"
+        );
+        assert_eq!(bits, 3);
+
+        // a byte at 1 in a million or more is not rare: 2 in 1,200,002
+        assert_eq!(rare(&long_text(b">s>s").0), None);
+
+        // nor is any byte of a text shorter than a million
+        let short = [b"ACGT".repeat(200_000).as_slice(), b">s%.-$"].concat();
+        assert_eq!(rare(&short), None);
+
+        // ordinary protein: 25 letters with the delimiter and sentinel
+        // take 5 bits, and none is rare
+        let mut protein = b"ACDEFGHIKLMNPQRSTVWYBXZUO".repeat(50_000);
+        protein.extend(b"%$");
+        assert_eq!(rare(&protein), None);
+    }
+
+    #[test]
+    fn test_rare_warning() {
+        let warning = |extra: &[u8], soft_mask| {
+            let (mut text, sequences) = long_text(extra);
+            let normalized = normalize(&mut text, soft_mask, None);
+            rare_warning(&text, &sequences, &normalized.after, Some(b'%'))
+        };
+        assert_eq!(warning(b"", SoftMask::Fold), None);
+        assert_eq!(
+            warning(b">r3 len=8", SoftMask::Preserve).unwrap(),
+"the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: ' ' (1), '3' (1), '8' (1), '=' (1), '>' (1), 'e' (1), 'l' (1), 'n' (1), 'r' (1); the first is at position 100 of record 'two'. Each is fewer than 1 in 1000000 of the text; check the sequence file."
+        );
+        // the counts are of the text the soft mask wrote: here its
+        // lowercase letters became N
+        assert_eq!(
+            warning(b">r3 len=8", SoftMask::Replace(b'N')).unwrap(),
+"the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: ' ' (1), '3' (1), '8' (1), '=' (1), '>' (1); the first is at position 100 of record 'two'. Each is fewer than 1 in 1000000 of the text; check the sequence file."
+        );
     }
 
     #[test]

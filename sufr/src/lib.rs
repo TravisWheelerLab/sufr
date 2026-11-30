@@ -99,9 +99,13 @@ pub struct CreateArgs {
     #[arg(short, long, value_name = "OUTPUT")]
     pub output: Option<String>,
 
-    /// Input is DNA: same as --starts ACGT
+    /// Input is DNA: same as --starts ACGT, and any character that is not a nucleotide code is an error
     #[arg(short('d'), long("dna"), conflicts_with = "starts")]
     pub is_dna: bool,
+
+    /// Allow any character in the input: by default, one that is not a nucleotide or amino-acid code is an error
+    #[arg(long, conflicts_with = "is_dna")]
+    pub general_alphabet: bool,
 
     /// Index only suffixes starting with one of these characters
     #[arg(long, value_name = "CHARS")]
@@ -412,9 +416,10 @@ pub fn create(args: &CreateArgs) -> Result<()> {
         args.sequence_delimiter as u8,
     )?
     .with_soft_mask(soft_mask)
-    .with_num_partitions(args.num_partitions);
+    .with_num_partitions(args.num_partitions)
+    .with_general_alphabet(args.general_alphabet);
     if args.is_dna {
-        builder = builder.with_starts(b"ACGT");
+        builder = builder.with_starts(b"ACGT").with_dna(true);
     } else if let Some(starts) = &args.starts {
         builder = builder.with_starts(starts.as_bytes());
     }

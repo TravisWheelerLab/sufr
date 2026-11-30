@@ -73,7 +73,8 @@ Options:
   -n, --num-partitions <NUM_PARTS>  Subproblem count [default: 1024]
       --memory-budget <MIB>         The extra memory budget (in MiB) during sorting; default: size of the input text
   -o, --output <OUTPUT>             Output file
-  -d, --dna                         Input is DNA: same as --starts ACGT
+  -d, --dna                         Input is DNA: same as --starts ACGT, and any character that is not a nucleotide code is an error
+      --general-alphabet            Allow any character in the input: by default, one that is not a nucleotide or amino-acid code is an error
       --starts <CHARS>              Index only suffixes starting with one of these characters
   -i, --ignore-softmask             Ignore suffixes in soft-mask/lowercase regions: same as --soft-mask N
       --soft-mask <MODE>            Lowercase characters: fold (to uppercase), preserve, or one character to write over each [default: fold]
@@ -107,7 +108,10 @@ To briefly describe our algorithm, we read the input sequences into a vector of 
 With `--soft-mask preserve` we keep lowercase letters as they are, and with `--soft-mask N` we write _N_ over each of them.
 We separate multiple sequences with a delimiter (`%` by default) and append the sentinel `$` to the end of the text.
 With `--starts ACGT`, we skip suffixes that begin with any character other than _A_, _C_, _G_, _T_ or the sentinel.
-`--dna` is short for `--starts ACGT`.
+`--dna` is short for `--starts ACGT`, and it also checks the input: the build fails if a sequence holds a character that is not a nucleotide code (_A_, _C_, _G_, _T_, _U_, _N_ or an IUPAC ambiguity code, in either case).
+Without `--dna`, the build fails if a sequence holds a character that is not a nucleotide code, an amino-acid code or `*`. Together those are the letters and `*`.
+A header line joined to the end of a sequence line is legal FASTA, and its characters are read as sequence; either check refuses it.
+Pass `--general-alphabet` to index a text that is meant to hold other characters.
 `-i|--ignore-softmask` is short for `--soft-mask N` and requires `--dna`, so we also skip suffixes that start in soft-masked regions.
 
 Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow; a key typically holds 21 characters of DNA.

@@ -32,13 +32,16 @@ fn run(cli: Cli) -> Result<()> {
         .filter_level(match args.log {
             Some(LogLevel::Debug) => log::LevelFilter::Debug,
             Some(LogLevel::Info) => log::LevelFilter::Info,
-            _ => log::LevelFilter::Off,
+            // warnings are shown without --log
+            None => log::LevelFilter::Warn,
         })
         .target(match args.log_file {
             Some(ref filename) => env_logger::Target::Pipe(Box::new(BufWriter::new(
                 File::create(filename)?,
             ))),
-            _ => env_logger::Target::Stdout,
+            // and go to stderr, so they stay out of a command's output
+            None if args.log.is_none() => env_logger::Target::Stderr,
+            None => env_logger::Target::Stdout,
         })
         .init();
 

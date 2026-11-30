@@ -692,6 +692,8 @@ mod tests {
         let outpath = outfile.path().to_string_lossy().to_string();
         let mut builder =
             SuffixArrayBuilder::new(text.to_vec(), vec![(0, "s".to_string())])
+                // the text has delimiters and is given as one sequence
+                .with_general_alphabet(true)
                 .with_starts(b"ACGT")
                 .with_num_partitions(3)
                 .with_write_lcp(write_lcp);
