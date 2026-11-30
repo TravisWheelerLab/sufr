@@ -1336,3 +1336,102 @@ fn output_closed_early_is_not_an_error() -> Result<()> {
     assert_eq!(String::from_utf8(output.stderr)?, "");
     Ok(())
 }
+
+// --------------------------------------------------
+#[test]
+fn create_refuses_a_header_joined_to_a_sequence_line() -> Result<()> {
+    let dir = TempDir::new()?;
+    let input = dir.path().join("joined.fa");
+    fs::write(
+        &input,
+        ">r1\nACGT\nacgt\n>r2\nGGATC>r3.c_1 len=8\nACGTACGT\n",
+    )?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+    let create = |args: &[&str]| -> Result<std::process::Output> {
+        Ok(Command::cargo_bin(PRG)?
+            .args(["create", "-o", &outpath, &input])
+            .args(args)
+            .output()?)
+    };
+
+    for args in [vec![], vec!["--starts", "ACGT"]] {
+        let output = create(&args)?;
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8(output.stderr)?,
+            "Error: the input has characters that are not nucleotide or \
+             amino-acid codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+             '=' (1), '>' (1), '_' (1); the first is at position 6 of record \
+             'r2'; check the sequence file, or pass --general-alphabet if the \
+             text is meant to hold them\n"
+        );
+    }
+
+    let output = create(&["--dna"])?;
+    assert!(!output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stderr)?,
+        "Error: the input was given as DNA and has characters that are not \
+         nucleotide codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+         '=' (1), '>' (1), '_' (1), 'e' (1), 'l' (1); the first is at \
+         position 6 of record 'r2'; check the sequence file, or build \
+         without --dna\n"
+    );
+    assert!(fs::metadata(&outpath).is_err(), "nothing written");
+
+    // the file is legal FASTA, and the general alphabet takes it
+    for args in [vec![], vec!["--starts", "ACGT"]] {
+        let output = create(&[&["--general-alphabet"], args.as_slice()].concat())?;
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stderr)?, "");
+    }
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_dna_conflicts_with_general_alphabet() -> Result<()> {
+    let outfile = NamedTempFile::new()?;
+    let outpath = outfile.path().to_string_lossy().to_string();
+    let output = Command::cargo_bin(PRG)?
+        .args([
+            "create",
+            "--dna",
+            "--general-alphabet",
+            "-o",
+            &outpath,
+            SEQ1,
+        ])
+        .output()?;
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("cannot be used with"), "{stderr}");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_warns_of_rare_characters() -> Result<()> {
+    // a warning needs a text of a million characters or more
+    let dir = TempDir::new()?;
+    let input = dir.path().join("rare.fa");
+    let line = "ACGGTNACTTGCAGCA".repeat(5);
+    let mut fasta = format!(">r1\n{}", format!("{line}\n").repeat(10_000));
+    fasta += &format!(">r2\n{line}GGATC>r3 len=8\n{line}\n");
+    fasta += &format!(">r4\n{}", format!("{line}\n").repeat(5_000));
+    fs::write(&input, fasta)?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+
+    let output = Command::cargo_bin(PRG)?
+        .args(["create", "--general-alphabet", "-o", &outpath, &input])
+        .output()?;
+    assert!(output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    let expected = "the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: ' ' (1), '3' (1), '8' (1), '=' (1), '>' (1), 'E' (1), 'L' (1), 'R' (1); the first is at position 86 of record 'r2'. Each is fewer than 1 in 1000000 of the text; check the sequence file.\n";
+    assert!(stderr.contains("WARN"), "{stderr}");
+    assert!(stderr.ends_with(expected), "{stderr}");
+    assert_eq!(String::from_utf8(output.stdout)?, "");
+    Ok(())
+}
