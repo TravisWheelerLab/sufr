@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- Speed up `sufr create` on texts with long repeats, such as many copies of
+  one genome. The build keeps each long match it finds as a run, keyed by the
+  distance between the two suffixes. A later comparison that reaches a run
+  takes its result from the run instead of comparing the bytes again. Runs
+  are kept for the whole build, and threads share them between turns. With
+  16 threads, 50 copies of a 4.5 Mb bacterial genome took 106 s in `0.8.0`
+  and take 20 s now, and hg38 without `--dna` went from 122 s to 68 s.
+  T2T-CHM13 (about 60 s) and hg38 with `--dna` (about 54 s) take 0 to 4 s
+  longer than in `0.8.0`.
+
 ## 0.8.0 - 2026-11-25
 
 sufr `0.8.0` includes a comprehensive overhaul of both the construction

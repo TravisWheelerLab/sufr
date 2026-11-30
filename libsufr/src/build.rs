@@ -2,9 +2,9 @@ use crate::{
     error::BuildError,
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
-    lcp::{masked_lcp, suffix_lcp, LcpCache},
+    lcp::{masked_lcp, suffix_lcp, LcpCache, MemoStats, Snapshot},
 };
-use log::info;
+use log::{debug, info};
 use needletail::parse_fastx_file;
 use rayon::prelude::*;
 use std::{
@@ -14,7 +14,7 @@ use std::{
     io, mem,
     ops::Range,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Instant,
 };
 use thread_local::ThreadLocal;
@@ -291,6 +291,10 @@ impl SuffixArrayBuilder {
         let budget = self.memory_budget.unwrap_or(text.len());
         let mut first_suffixes = vec![];
         let mut last_suffixes = vec![];
+        // each thread's table of the runs it finds in a turn, which the
+        // end of the turn merges into the snapshot every thread reads
+        let mut lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
+        let mut snapshot = Arc::new(Snapshot::default());
         for turn in turns(&ranges, budget / per_suffix) {
             // gather the suffixes of this turn's partitions with
             // their keys, from one scan of the text
@@ -372,7 +376,14 @@ impl SuffixArrayBuilder {
             // sort each partition by key, then merge sort only the
             // ties, and write it with its LCPs
             let now = Instant::now();
-            let lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
+            // a table for each pool thread, made now, so that each starts
+            // the turn with the snapshot
+            rayon::broadcast(|_| {
+                lcp_cache.get_or_default();
+            });
+            for cache in lcp_cache.iter_mut() {
+                cache.get_mut().set_snapshot(Some(snapshot.clone()));
+            }
             let sorted = gathered
                 .into_par_iter()
                 .enumerate()
@@ -402,11 +413,50 @@ impl SuffixArrayBuilder {
                 now.elapsed()
             );
 
+            let now = Instant::now();
+            let mut runs = vec![];
+            for cache in lcp_cache.iter_mut() {
+                let cache = cache.get_mut();
+                cache.set_snapshot(None);
+                runs.push(cache.take_runs());
+            }
+            let added: usize = runs.iter().map(|r| r.count()).sum();
+            let old = Arc::try_unwrap(mem::take(&mut snapshot))
+                .unwrap_or_else(|shared| (*shared).clone());
+            snapshot = Arc::new(old.merged(runs));
+            debug!(
+                "Merged {added} runs: {} runs at {} distances, ~{} MiB, in {:?}",
+                snapshot.intervals(),
+                snapshot.distances(),
+                snapshot.bytes() >> 20,
+                now.elapsed()
+            );
+
             for (first_suffix, last_suffix) in sorted {
                 first_suffixes.push(first_suffix);
                 last_suffixes.push(last_suffix);
             }
         }
+
+        let mut memo = MemoStats::default();
+        for cache in lcp_cache.iter_mut() {
+            memo += cache.get_mut().stats();
+        }
+        debug!(
+            "Run table: lcp_calls={} probes={} hits={} snapshot_hits={} misses={} \
+             stores={} chars_walked={} chars_skipped={} runs={} distances={} snapshot_mib={}",
+            memo.lcp_calls,
+            memo.probes,
+            memo.hits,
+            memo.snapshot_hits,
+            memo.misses,
+            memo.stores,
+            memo.chars_walked,
+            memo.chars_skipped,
+            snapshot.intervals(),
+            snapshot.distances(),
+            snapshot.bytes() >> 20
+        );
 
         // ---
         // the LCP at each partition's start is against the partition

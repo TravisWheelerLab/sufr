@@ -276,7 +276,7 @@ impl<W: Int, T: Source<u8>, S: Source<W>> TypedSuffixArray<W, T, S> {
                         min(text_len, text_start + query.len())
                     };
                     let text = self.text_slice(text_start..text_end)?;
-                    skip + lcp(query.get(skip..).unwrap_or_default(), &text, None)
+                    skip + lcp(query.get(skip..).unwrap_or_default(), &text)
                 }
             }
             Some(seed_mask) => {
