@@ -4,114 +4,105 @@ import requests
 import argparse
 import os
 import re
-import json
-from typing import NamedTuple, Optional, TextIO
+from typing import Optional
 
-# GitHub repository details
-REPO = "TravisWheelerLab/sufr"
-API_URL = f"https://api.github.com/repos/{REPO}/releases"
+from dataclasses import dataclass
 
 
-class ReleaseInfo(NamedTuple):
-    """ Release info """
+@dataclass
+class ReleaseInfo:
+    """Release info"""
     os: str
     arch: str
+    idx: int = 0
 
 
-class Args(NamedTuple):
-    """ Command-line args """
-    version: str
-    json: Optional[TextIO]
+@dataclass
+class Args:
+    """Command-line args"""
+    tag: str
+    api_url: str
 
 
 # --------------------------------------------------
 def get_args() -> Args:
     parser = argparse.ArgumentParser(
-        description="Update a specific release in GitHub."
+        description="Create a release table for a GitHub release"
     )
 
     parser.add_argument(
-        "version", help="The tag name of the release to update"
+        "repo", help="The github repo"
     )
 
     parser.add_argument(
-        "-j",
-        "--json",
-        type=argparse.FileType("rt"),
-        help="Local JSON file"
+        "tag", help="The tag of the release"
     )
 
     args = parser.parse_args()
 
-    return Args(version=args.version, json=args.json)
+    return Args(tag=args.tag, api_url=f"https://api.github.com/repos/{args.repo}/releases")
 
 
-# --------------------------------------------------
 def main() -> None:
     args = get_args()
-    releases = get_releases_data(args.json)
+    releases = get_releases_data(args.api_url)
 
-    if release := find_release_by_version(releases, args.version):
-        print("Release '{}' has {} assets".format(args.version, len(release["assets"])))
+    if release := find_release_by_tag(releases, args.tag):
+        print("tag '{}' has {} assets".format(args.tag, len(release["assets"])))
         markdown_table = generate_markdown_table(release)
-        update_release_body(release["id"], markdown_table)
-        print(f"Release '{args.version}' updated successfully.")
+        update_release_body(args.api_url, release["id"], markdown_table)
+        print(f"tag'{args.tag}' updated successfully.")
+
     else:
-        print(f"Release version '{args.version}' not found.")
+        print(f"tag '{args.tag}' not found.")
 
 
-# --------------------------------------------------
-def get_releases_data(file: Optional[TextIO]):
-    if file:
-        return json.loads(file.read())
-
+def get_releases_data(url: str):
     headers = {
         "Authorization": f'token {os.getenv("GITHUB_TOKEN")}',
         "Accept": "application/vnd.github.v3+json",
     }
-    response = requests.get(API_URL, headers=headers)
+    response = requests.get(url, headers=headers)
     response.raise_for_status()
     return response.json()
 
 
-# --------------------------------------------------
-def find_release_by_version(releases, version):
+def find_release_by_tag(releases, tag):
     for release in releases:
-        if release["tag_name"] == version:
+        print(release)
+        if release["tag_name"] == tag:
             return release
     return None
 
 
-# --------------------------------------------------
+ARCH_MAP = {
+    "macos-universal": ReleaseInfo("MacOS", "Universal"),
+    "x86_64-apple-darwin": ReleaseInfo("MacOS", "Intel 64 bit"),
+    "aarch64-apple-darwin": ReleaseInfo("MacOS", "ARM 64 bit (Apple Silicon)"),
+    "x86_64-unknown-linux-gnu": ReleaseInfo("Linux", "Intel/AMD 64 bit"),
+    "aarch64-unknown-linux-gnu": ReleaseInfo("Linux", "ARM 64 bit"),
+    "x86_64-pc-windows-msvc": ReleaseInfo("Windows", "Intel/AMD 64 bit"),
+}
+
+# redefine arch map to give the objects
+# indices in the order they are defined
+ARCH_MAP = {
+    k: ReleaseInfo(v.os, v.arch, idx=i)
+    for i, (k, v) in enumerate(ARCH_MAP.items())
+}
+
+
 def extract_os_arch_from_filename(filename) -> Optional[ReleaseInfo]:
-    pattern = re.compile(r"^(.+)(?:\.tar\.gz|\.zip)$")
-
+    pattern = re.compile(r"^(.+)(?:\.tar\.gz|\.tgz|\.zip)$")
     if match := pattern.search(filename):
-        stem = match.group(1)
-        _, arch, os = stem.split("-", 2)
-
-        if os == "macos-latest" or os == "apple-darwin":
-            os = "MacOS"
-        elif os == "ubuntu-latest":
-            os = "Ubuntu"
-        elif re.search("linux", os):
-            os = "Linux"
-        elif re.search("windows", os):
-            os = "Windows"
-
-        if arch == "x64" or arch == "x86_64":
-            arch = "Intel/AMD 64-bit"
-        elif arch == "386":
-            arch = "Intel/AMD 32-bit"
-        elif arch == "arm64":
-            if os == "MacOS":
-                arch = "M1/M2/M3 (ARM 64-bit)"
-            else:
-                arch = "ARM 64-bit"
-        elif arch == "arm":
-            arch = "ARM 32-bit"
-
-        return ReleaseInfo(os, arch)
+        _, stem = match.group(1).split("-", 1)
+        print(f"stem: {stem}")
+        if stem in ARCH_MAP:
+            return ARCH_MAP[stem]
+        else:
+            print(f"unexpected stem: {stem}")
+    else:
+        print(f"no match: {filename}")
 
 
 # --------------------------------------------------
@@ -120,17 +111,30 @@ def generate_markdown_table(release) -> str:
     table += "| OS | Architecture | Link |\n"
     table += "|---------|----------|-------------|\n"
 
-    for asset in release["assets"]:
-        if info := extract_os_arch_from_filename(asset["name"]):
-            print(">>> Asset {}".format(asset["name"]))
-            download_url = asset["browser_download_url"]
-            table += f"| {info.os}  | {info.arch}  | [Download]({download_url}) |\n"
+    artifacts = [
+        (info, asset)
+        for asset in release["assets"]
+        if (info := extract_os_arch_from_filename(asset["name"]))
+    ]
 
-    # Add note about Mac binary signing restriction
+    assert (len(artifacts) == len(ARCH_MAP))
+
+    artifacts.sort(key=lambda x: x[0].idx)
+
+    for (info, asset) in artifacts:
+        print(">>> asset {}".format(asset["name"]))
+        download_url = asset["browser_download_url"]
+        table += f"| {info.os}  | {info.arch}  | [Download]({download_url}) |\n"
+
+    bin, _ = artifacts[0][1]["name"].split("-", 1)
     table += (
-        "\n***(For Macs) To address the Mac binary signing restriction, use the following command:\n"
+        f"\nOn MacOS, you'll see the following message when you try to run `{bin}`: \n"
         "\n```\n"
-        "sudo xattr -dr com.apple.quarantine <path to file>/sufr\n"
+        f"\"{bin}\" cannot be opened because the developer cannot be verified."
+        "\n```\n"
+        "\nTo fix this, you can run the following command:\n"
+        "\n```\n"
+        "sudo xattr -dr com.apple.quarantine <path to binary>\n"
         "```\n"
     )
 
@@ -138,12 +142,12 @@ def generate_markdown_table(release) -> str:
 
 
 # --------------------------------------------------
-def update_release_body(release_id, new_body):
+def update_release_body(api_url, release_id, new_body):
     headers = {
         "Authorization": f'token {os.getenv("GITHUB_TOKEN")}',
         "Accept": "application/vnd.github.v3+json",
     }
-    update_url = f"https://api.github.com/repos/{REPO}/releases/{release_id}"
+    update_url = f"{api_url}/{release_id}"
     data = {"body": new_body}
 
     response = requests.patch(update_url, headers=headers, json=data)
