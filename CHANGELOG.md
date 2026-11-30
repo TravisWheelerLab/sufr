@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- `sufr create` caches an LCP only when the call that found it compared
+  at least 1,024 bytes itself. In 0.8.0, a call that compared a few bytes
+  after a long skip also cached its LCP, and inside long runs of `N` the
+  merge sort replaced a cache entry on nearly every call. hg38 without
+  `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
+  is unchanged.
+
 ## 0.8.0 - 2026-11-25
 
 sufr `0.8.0` includes a comprehensive overhaul of both the construction
