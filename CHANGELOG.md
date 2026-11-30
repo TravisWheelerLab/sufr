@@ -7,8 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Add `SuffixArrayBuilder::with_general_alphabet` and
+  `sufr create --general-alphabet`, which allow any byte in the text.
+- Add `SuffixArrayBuilder::with_dna`, which `sufr create --dna` sets.
+  The build of a DNA text fails when a sequence holds a character that
+  is not a nucleotide code: `ACGTUN` or an IUPAC ambiguity code, in
+  either case. `--starts ACGT` does not make this check, and `--dna`
+  conflicts with `--general-alphabet`.
+- Add `BuildError::Alphabet` for both checks. It lists each refused
+  character with its count and names the first record that holds one.
+- Warn when rare characters, each fewer than 1 in 1,000,000 of the
+  text, add to the bits per character and so shorten the sort key. The
+  warning lists them with their counts and names the first record that
+  holds one.
+
 ### Changed
 
+- (breaking) `sufr create` and `SuffixArrayBuilder` fail before any
+  sorting when a sequence holds a character that is not a nucleotide
+  code, an amino-acid code or `*`, in either case. Together those
+  codes are the ASCII letters and `*`. The sequence delimiter and the
+  sentinel are still allowed. A text with other characters, such as
+  digits, spaces, `-` or `.`, now needs `--general-alphabet` or
+  `with_general_alphabet(true)`. A header line joined to the end of a
+  sequence line is legal FASTA, and its characters are read as
+  sequence; the build now refuses it.
+- `sufr` prints warnings to stderr when `--log` is not given. It used
+  to log nothing without `--log`.
 - `sufr create` caches an LCP only when the call that found it compared
   at least 1,024 bytes itself. In 0.8.0, a call that compared a few bytes
   after a long skip also cached its LCP, and inside long runs of `N` the
