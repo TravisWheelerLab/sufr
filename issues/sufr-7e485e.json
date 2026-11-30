@@ -13,11 +13,20 @@
   "lease_expires": "2026-11-30T18:12:54.949587211Z",
   "defer_until": null,
   "created_at": "2026-11-30T17:57:50.229093612Z",
-  "updated_at": "2026-11-30T17:57:54.949587211Z",
+  "updated_at": "2026-11-30T17:57:59.939552834Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "021a0eb2",
+      "at": "2026-11-30T17:57:59.939551842Z",
+      "author": "Jeb Rosen/cb365e53",
+      "text": "Committed as `ce6c76b` on branch `worktree-release-workflows`, based on `dev` at `658bb00`, for review. Checked locally: the YAML parses, the version grep prints 0.8.0 for both crates, and `generate_markdown_table` builds the table from the six asset names the workflow uploads. No workflow run has exercised it; the aarch64 Linux cross-build with `zstd-sys` is the part most likely to need a fix.",
+      "commit": "ce6c76b",
+      "branch": "worktree-release-workflows"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "658bb00",
