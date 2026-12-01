@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge sort replaced a cache entry on nearly every call. hg38 without
   `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
   is unchanged.
+- `sufr create` keeps all threads busy while sorting. The runs of equal
+  keys inside a partition are ordered in parallel, and each thread takes
+  the next partition from a shared counter. With 16 threads, T2T-CHM13
+  builds in 47 s, down from 56 s, and the output is unchanged.
 
 ## 0.8.0 - 2026-11-25
 

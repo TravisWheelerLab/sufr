@@ -14,7 +14,10 @@ use std::{
     io, mem,
     ops::Range,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{
+        atomic::{self, AtomicUsize},
+        Mutex, PoisonError,
+    },
     time::Instant,
 };
 use thread_local::ThreadLocal;
@@ -446,28 +449,56 @@ impl SuffixArrayBuilder {
             // ties, and write it with its LCPs
             let now = Instant::now();
             let lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
-            let sorted = gathered
-                .into_par_iter()
-                .enumerate()
-                .map(|(i, (suffixes, keys))| -> io::Result<(usize, usize)> {
-                    let range = &ranges[first + i];
-                    let len = suffixes.len();
-                    let (sa, lcp) =
-                        sort_partition(text, scheme, suffixes, keys, &lcp_cache);
+            // each thread takes the next partition until none is left,
+            // then helps with the runs of the partitions still being
+            // sorted. With a task for each partition, a thread waiting
+            // for that help would start another partition instead, and
+            // hold the memory of both
+            let gathered: Vec<_> =
+                gathered.into_iter().map(|g| Mutex::new(Some(g))).collect();
+            let next = AtomicUsize::new(0);
+            let sorted =
+                rayon::broadcast(|_| -> io::Result<Vec<(usize, usize, usize)>> {
+                    let mut sorted = vec![];
+                    loop {
+                        let i = next.fetch_add(1, atomic::Ordering::Relaxed);
+                        let Some(partition) = gathered.get(i) else {
+                            return Ok(sorted);
+                        };
+                        let taken = partition
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .take();
+                        let Some((suffixes, keys)) = taken else {
+                            unreachable!("each partition is taken once");
+                        };
+                        let range = &ranges[first + i];
+                        let len = suffixes.len();
+                        let (sa, lcp) =
+                            sort_partition(text, scheme, suffixes, keys, &lcp_cache);
 
-                    let offset = range.start * mem::size_of::<W>();
-                    write_all_at(
-                        &file,
-                        as_bytes(&sa),
-                        (header.suffix_array_pos + offset) as u64,
-                    )?;
-                    if let Some(lcp_pos) = header.lcp_pos {
-                        write_all_at(&file, as_bytes(&lcp), (lcp_pos + offset) as u64)?;
+                        let offset = range.start * mem::size_of::<W>();
+                        write_all_at(
+                            &file,
+                            as_bytes(&sa),
+                            (header.suffix_array_pos + offset) as u64,
+                        )?;
+                        if let Some(lcp_pos) = header.lcp_pos {
+                            write_all_at(
+                                &file,
+                                as_bytes(&lcp),
+                                (lcp_pos + offset) as u64,
+                            )?;
+                        }
+                        sorted.push((i, sa[0].to_usize(), sa[len - 1].to_usize()));
                     }
-                    Ok((sa[0].to_usize(), sa[len - 1].to_usize()))
-                })
+                });
+            let mut sorted = sorted
+                .into_iter()
                 .collect::<io::Result<Vec<_>>>()
-                .map_err(output_error)?;
+                .map_err(output_error)?
+                .concat();
+            sorted.sort_unstable();
 
             info!(
                 "Sorted partitions {first}..{} in {:?}",
@@ -475,7 +506,7 @@ impl SuffixArrayBuilder {
                 now.elapsed()
             );
 
-            for (first_suffix, last_suffix) in sorted {
+            for (_, first_suffix, last_suffix) in sorted {
                 first_suffixes.push(first_suffix);
                 last_suffixes.push(last_suffix);
             }
@@ -1367,6 +1398,68 @@ fn sort_partition<W: Int, S: KeyScheme>(
     keyed.sort_unstable_by_key(|&(key, _)| key);
     let mut sa: Vec<W> = keyed.iter().map(|&(_, s)| s).collect();
     let mut lcp = vec![W::default(); len];
+    order_runs(text, scheme, &keyed, &mut sa, &mut lcp, None, lcp_cache);
+    (sa, lcp)
+}
+
+/// Order each run of equal keys in `keyed`, whose suffixes `sa` holds in
+/// the same order, and give each suffix its LCP with the one before it.
+/// `before` is the key of the suffix before the first, if there is one.
+/// The runs are independent, so the two sides of a run boundary near the
+/// middle are ordered in parallel.
+fn order_runs<W: Int, S: KeyScheme>(
+    text: &[u8],
+    scheme: &S,
+    keyed: &[(u64, W)],
+    sa: &mut [W],
+    lcp: &mut [W],
+    before: Option<u64>,
+    lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
+) {
+    const PAR_GRAIN_SIZE: usize = 1 << 13;
+    let len = keyed.len();
+    if len > PAR_GRAIN_SIZE {
+        // the end of the run that holds the middle, or its start where
+        // that run reaches the end
+        let mid = len / 2;
+        let key = keyed[mid].0;
+        let mut cut = mid + keyed[mid..].partition_point(|&(k, _)| k == key);
+        if cut == len {
+            cut = keyed[..mid].partition_point(|&(k, _)| k < key);
+        }
+        // one run alone is left to the merge sort, which is parallel
+        if cut > 0 {
+            let (sa_l, sa_r) = sa.split_at_mut(cut);
+            let (lcp_l, lcp_r) = lcp.split_at_mut(cut);
+            let last = keyed[cut - 1].0;
+            rayon::join(
+                || {
+                    order_runs(
+                        text,
+                        scheme,
+                        &keyed[..cut],
+                        sa_l,
+                        lcp_l,
+                        before,
+                        lcp_cache,
+                    )
+                },
+                || {
+                    order_runs(
+                        text,
+                        scheme,
+                        &keyed[cut..],
+                        sa_r,
+                        lcp_r,
+                        Some(last),
+                        lcp_cache,
+                    )
+                },
+            );
+            return;
+        }
+    }
+
     let mut run = 0;
     for i in 1..=len {
         if i < len && keyed[i].0 == keyed[run].0 {
@@ -1376,16 +1469,17 @@ fn sort_partition<W: Int, S: KeyScheme>(
             scheme.order_ties(text, &mut sa[run..i], &mut lcp[run..i], lcp_cache);
         }
         // the LCP across unequal keys is read off the keys
-        if run > 0 {
-            lcp[run] = W::from_usize(
-                scheme
-                    .packing()
-                    .shared_chars(keyed[run - 1].0, keyed[run].0),
-            );
+        let previous = if run > 0 {
+            Some(keyed[run - 1].0)
+        } else {
+            before
+        };
+        if let Some(previous) = previous {
+            lcp[run] =
+                W::from_usize(scheme.packing().shared_chars(previous, keyed[run].0));
         }
         run = i;
     }
-    (sa, lcp)
 }
 
 /// Sort the suffixes in `out` with their LCPs, using `work`, which
