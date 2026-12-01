@@ -686,6 +686,7 @@ dependencies = [
  "home",
  "libsufr",
  "log",
+ "memchr",
  "needletail",
  "pretty_assertions",
  "rayon",

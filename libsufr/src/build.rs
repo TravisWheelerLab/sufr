@@ -1,5 +1,6 @@
 use crate::{
     error::{show_counts, BuildError},
+    fasta::{self, read_fasta},
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
@@ -24,7 +25,7 @@ use thread_local::ThreadLocal;
 
 /// The character placed at the end of the text, which must not occur in
 /// the text.
-const SENTINEL_CHARACTER: u8 = b'$';
+pub(crate) const SENTINEL_CHARACTER: u8 = b'$';
 
 /// The nucleotide codes: the bases, then N and the other IUPAC ambiguity
 /// codes.
@@ -763,20 +764,35 @@ fn keep_table(starts: Option<&[u8]>) -> [bool; 256] {
 }
 
 /// The text and sequences read from a FASTA/FASTQ file.
-struct SequenceFileData {
+pub(crate) struct SequenceFileData {
     /// The sequences joined by the delimiter, ending in the sentinel.
-    seq: Vec<u8>,
+    pub(crate) seq: Vec<u8>,
 
     /// The start of each sequence in `seq`.
-    start_positions: Vec<usize>,
+    pub(crate) start_positions: Vec<usize>,
 
     /// The name of each sequence.
-    sequence_names: Vec<String>,
+    pub(crate) sequence_names: Vec<String>,
 }
 
 /// Read the sequences in the FASTA/FASTQ file at `path`, joined by
 /// `sequence_delimiter`.
 fn read_sequence_file(
+    path: &Path,
+    sequence_delimiter: u8,
+) -> Result<SequenceFileData, BuildError> {
+    // An uncompressed FASTA file is read in parallel. Any other input,
+    // and any file that fails there, goes to the serial reader, so the
+    // errors are the serial reader's.
+    if let Ok(Some(data)) = read_fasta(path, sequence_delimiter, fasta::CHUNK_LEN) {
+        return Ok(data);
+    }
+    read_sequence_file_serial(path, sequence_delimiter)
+}
+
+/// Read the sequences in the FASTA/FASTQ file at `path`, which may be
+/// compressed, on one thread.
+pub(crate) fn read_sequence_file_serial(
     path: &Path,
     sequence_delimiter: u8,
 ) -> Result<SequenceFileData, BuildError> {

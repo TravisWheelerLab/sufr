@@ -27,6 +27,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 bincode = "1.3.3"
 home = "0.5.9"
 log = "0.4.22"
+memchr = "2.7.4"
 needletail = "0.7.3"
 rayon = "1.10.0"
 thread_local = "1.1.8"

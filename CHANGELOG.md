@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keys inside a partition are ordered in parallel, and each thread takes
   the next partition from a shared counter. With 16 threads, T2T-CHM13
   builds in 47 s, down from 56 s, and the output is unchanged.
+- `sufr create` reads an uncompressed FASTA file on all threads. It cuts
+  the file into 1 MB chunks, counts the sequence bytes of each record in
+  every chunk, and then copies the chunks into a text allocated at its
+  final size. It reads FASTQ and compressed files on one thread, as
+  before. With 64 threads, it reads T2T-CHM13 in 0.2 s, down from 4.5 s,
+  and builds it in 23 s, down from 27 s. The output is unchanged.
 
 ## 0.8.0 - 2026-11-25
 

@@ -20,6 +20,7 @@
 
 mod build;
 mod error;
+mod fasta;
 mod format;
 mod io;
 mod lcp;
