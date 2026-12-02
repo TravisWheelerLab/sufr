@@ -3,7 +3,7 @@
   "title": "merge and find_lcp keep their lengths and LCPs as usize and cast at the array boundary",
   "body": "In `merge` in `libsufr/src/build.rs`, locals that are lengths or LCPs are typed `W`: `m`, `l_x`, `context` and `max_n`. Every comparison against `text.len()` or a mask position casts with `to_usize`, and `merge` casts with `from_usize` for `max_n` and for `len_lcp`, the value `find_lcp` returns.\n\nThis issue also covered `find_lcp`, which used to return `W` and cast with `from_usize` on each of its four returns. cabe70c made it a function that is not generic and returns `usize`, so that half is done. The `merge` half and the `typed.rs` half are not. At 1b1ecd0 `build.rs` has 6 `from_usize` calls, 2 of them in `merge`, and `typed.rs` has 5.\n\n## Proposal\n\nThe locals of `merge` are `usize`. The cast happens once where a value is loaded from a `W` array and once where one is stored, so `from_usize` is left at the stores: the LCP stores in `merge`, `sort_partition`, `MaskedKeys::order_ties`, `first_lcps`, the suffix store in `gather_chunk`, and the two subsample pushes. The two `vec![W::from_usize(0); len]` in `read_cache` in `typed.rs` become `W::default()`.\n\n## Rejected\n\nA newtype over the text indexed by `W`, `sufr-d92278`: with the text as `MemorySource<u8>` the one line that gains is the byte compare in `merge`, against a `Deref`, two `Index` impls and seven signatures.\n\n## Cost\n\n`merge` and `find_lcp` are the hot loops. Before and after on the board, 4 threads, 5 repeats; I expect no change, since the casts are free and the comparisons already widen.",
   "type": "feature",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": null,
@@ -13,16 +13,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T04:51:22.611160046Z",
-  "updated_at": "2026-11-13T06:43:40.864317378Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-02T20:20:27.943877364Z",
+  "closed_at": "2026-12-02T20:20:27.943877364Z",
+  "close_reason": "Dropped on Jack's review on 2026-12-02. `merge` no longer has the locals `context` and `max_n` that this issue names. What is left is a cast cleanup in a hot loop, which the issue expected to give no speedup and which would cost a benchmark board.",
+  "resolution": "dropped",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "80d74c0",
       "branch": "refactor"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    }
   }
 }
