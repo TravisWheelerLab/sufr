@@ -9,7 +9,7 @@ use needletail::parse_fastx_file;
 use rayon::prelude::*;
 use std::{
     cell::RefCell,
-    cmp::{max, Ordering},
+    cmp::{max, min, Ordering},
     fs::{self, File},
     io, mem,
     ops::Range,
@@ -174,7 +174,9 @@ impl SuffixArrayBuilder {
     }
 
     /// Sort the suffixes by the care positions of `mask` rather than by
-    /// every character.
+    /// every character. Suffixes that agree on every care position go
+    /// latest position first. Under a mask of all 1s, of length Q, the
+    /// suffixes are sorted on their first Q characters.
     pub fn with_seed_mask(mut self, mask: SeedMask) -> Self {
         self.seed_mask = Some(mask);
         self
@@ -253,7 +255,23 @@ impl SuffixArrayBuilder {
         let keep = keep_table(self.starts.as_deref());
         let packing = Packing::from_occupancy(counts.map(|count| count > 0));
         match &self.seed_mask {
-            None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
+            None => {
+                let scheme = UnmaskedKeys {
+                    packing,
+                    max_lcp: usize::MAX,
+                };
+                self.build::<W, _>(text, &keep, &scheme, path)
+            }
+            // under a mask of all 1s longer than a key, the merge sort
+            // compares leading characters as in a full sort and stops at
+            // the mask's end
+            Some(mask) if mask.is_all_care() && mask.len() > packing.chars_per_key => {
+                let scheme = UnmaskedKeys {
+                    packing,
+                    max_lcp: mask.len(),
+                };
+                self.build::<W, _>(text, &keep, &scheme, path)
+            }
             Some(mask) => {
                 let scheme = MaskedKeys::new(packing, mask)?;
                 self.build::<W, _>(text, &keep, &scheme, path)
@@ -941,10 +959,16 @@ pub(super) trait KeyScheme: Sync {
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize;
 }
 
-/// The keys of a build without a seed mask. The key of a suffix contains
-/// its first `chars_per_key` characters.
+/// The keys of a build without a seed mask, or with a mask of all 1s
+/// longer than a key. The key of a suffix contains its first
+/// `chars_per_key` characters.
 pub(super) struct UnmaskedKeys {
     pub(super) packing: Packing,
+
+    /// The most characters a comparison reads: the length of a mask of
+    /// all 1s, or `usize::MAX` for a full sort. Suffixes that agree on
+    /// that many characters go shortest first, as under a seed mask.
+    pub(super) max_lcp: usize,
 }
 
 impl KeyScheme for UnmaskedKeys {
@@ -978,6 +1002,7 @@ impl KeyScheme for UnmaskedKeys {
     ) {
         merge_sort(
             text,
+            self.max_lcp,
             &mut sa.to_vec(),
             &mut lcp.to_vec(),
             sa,
@@ -987,7 +1012,7 @@ impl KeyScheme for UnmaskedKeys {
     }
 
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize {
-        find_lcp(text, a, b, text.len(), 0, None)
+        find_lcp(text, a, b, min(text.len(), self.max_lcp), 0, None)
     }
 }
 
@@ -1389,9 +1414,11 @@ fn sort_partition<W: Int, S: KeyScheme>(
 }
 
 /// Sort the suffixes in `out` with their LCPs, using `work`, which
-/// starts with the same suffixes, as scratch space.
+/// starts with the same suffixes, as scratch space. Suffixes that agree
+/// on their first `max_lcp` characters go shortest first.
 fn merge_sort<W: Int>(
     text: &[u8],
+    max_lcp: usize,
     work_sa: &mut [W],
     work_lcp: &mut [W],
     out_sa: &mut [W],
@@ -1412,18 +1439,24 @@ fn merge_sort<W: Int>(
         // each half is sorted into `work`, swapping the
         // roles, so the merge below reads `work`
         if mid < NESTED_PAR_GRAIN_SIZE {
-            merge_sort(text, out_sa_l, out_lcp_l, work_sa_l, work_lcp_l, lcp_cache);
-            merge_sort(text, out_sa_r, out_lcp_r, work_sa_r, work_lcp_r, lcp_cache);
+            merge_sort(
+                text, max_lcp, out_sa_l, out_lcp_l, work_sa_l, work_lcp_l, lcp_cache,
+            );
+            merge_sort(
+                text, max_lcp, out_sa_r, out_lcp_r, work_sa_r, work_lcp_r, lcp_cache,
+            );
         } else {
             rayon::join(
                 || {
                     merge_sort(
-                        text, out_sa_l, out_lcp_l, work_sa_l, work_lcp_l, lcp_cache,
+                        text, max_lcp, out_sa_l, out_lcp_l, work_sa_l, work_lcp_l,
+                        lcp_cache,
                     )
                 },
                 || {
                     merge_sort(
-                        text, out_sa_r, out_lcp_r, work_sa_r, work_lcp_r, lcp_cache,
+                        text, max_lcp, out_sa_r, out_lcp_r, work_sa_r, work_lcp_r,
+                        lcp_cache,
                     )
                 },
             );
@@ -1431,6 +1464,7 @@ fn merge_sort<W: Int>(
 
         merge(
             text,
+            max_lcp,
             work_sa,
             work_lcp,
             mid,
@@ -1441,9 +1475,12 @@ fn merge_sort<W: Int>(
     }
 }
 
-/// Merge the sorted runs `from[..mid]` and `from[mid..]` into `into`.
+/// Merge the sorted runs `from[..mid]` and `from[mid..]` into `into`,
+/// comparing at most `max_lcp` characters.
+#[allow(clippy::too_many_arguments)]
 fn merge<W: Int>(
     text: &[u8],
+    max_lcp: usize,
     from_sa: &mut [W],
     from_lcp: &mut [W],
     mid: usize,
@@ -1476,9 +1513,9 @@ fn merge<W: Int>(
             }
             Ordering::Equal => {
                 let shorter_suffix = max(x[idx_x], y[idx_y]);
-                let max_n = W::from_usize(text.len()) - shorter_suffix;
+                let max_n = text.len() - shorter_suffix.to_usize();
 
-                let context = max_n;
+                let context = W::from_usize(min(max_n, max_lcp));
 
                 // LCP(X_i, Y_j)
                 let len_lcp = if m < context {
@@ -1495,8 +1532,9 @@ fn merge<W: Int>(
                 };
                 let len_lcp = W::from_usize(len_lcp);
 
-                // an LCP reaching the context sorts the shorter suffix
-                // first, and otherwise the byte after the LCP decides
+                // an LCP reaching the context, the end of the text or
+                // max_lcp, sorts the shorter suffix first, and otherwise
+                // the byte after the LCP decides
                 if len_lcp >= context {
                     target_sa[idx_target] = shorter_suffix;
                 } else {
@@ -1587,7 +1625,7 @@ mod test {
         SuffixArray,
     };
     use pretty_assertions::assert_eq;
-    use std::{io::Write, path::Path};
+    use std::{cmp::min, io::Write, path::Path};
     use tempfile::NamedTempFile;
 
     type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
@@ -2139,6 +2177,174 @@ mod test {
         // 6: len of text
         assert_eq!(find_lcp(text, 0, 3, 6, 0, None), 0);
 
+        Ok(())
+    }
+
+    /// Build `text`, one sequence, with `mask` and the LCP array, and
+    /// open it.
+    fn build_all_ones(
+        text: &[u8],
+        mask: Option<&str>,
+        num_partitions: usize,
+    ) -> Result<(NamedTempFile, SuffixArray)> {
+        let outfile = NamedTempFile::new()?;
+        let mut builder =
+            SuffixArrayBuilder::new(text.to_vec(), vec![(0, "s".to_string())])
+                .with_num_partitions(num_partitions)
+                .with_write_lcp(true);
+        if let Some(mask) = mask {
+            builder = builder.with_seed_mask(mask.parse()?);
+        }
+        builder.build_to_file(outfile.path())?;
+        let sa = SuffixArray::open(outfile.path())?;
+        Ok((outfile, sa))
+    }
+
+    /// A random DNA text with copies of a few repeats, each followed by
+    /// a random base, ending in the sentinel.
+    fn text_with_repeats(seed: u64, len: usize, repeat_lens: &[usize]) -> Vec<u8> {
+        let mut state = seed;
+        let mut base = move || {
+            // xorshift64
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            b"ACGT"[(state % 4) as usize]
+        };
+        let mut text: Vec<u8> = (0..len).map(|_| base()).collect();
+        for &repeat_len in repeat_lens {
+            let unit: Vec<u8> = (0..repeat_len).map(|_| base()).collect();
+            for _ in 0..4 {
+                text.extend_from_slice(&unit);
+                text.push(base());
+                text.extend((0..20).map(|_| base()));
+            }
+        }
+        text.push(b'$');
+        text
+    }
+
+    /// The suffixes of `text` sorted on their first `q` characters, ties
+    /// at the larger position first, and the LCP of each, capped at `q`,
+    /// with the one before it.
+    fn sorted_on_prefix(text: &[u8], q: usize) -> (Vec<usize>, Vec<usize>) {
+        let mut sa: Vec<usize> = (0..text.len()).collect();
+        sa.sort_by(|&a, &b| {
+            let pa = &text[a..min(a + q, text.len())];
+            let pb = &text[b..min(b + q, text.len())];
+            pa.cmp(pb).then(b.cmp(&a))
+        });
+        let lcp = (0..sa.len())
+            .map(|i| match i {
+                0 => 0,
+                _ => text[sa[i - 1]..]
+                    .iter()
+                    .zip(&text[sa[i]..])
+                    .take(q)
+                    .take_while(|(a, b)| a == b)
+                    .count(),
+            })
+            .collect();
+        (sa, lcp)
+    }
+
+    #[test]
+    fn an_all_ones_mask_sorts_on_its_length_by_hand() -> Result<()> {
+        //  0 ACAACG$
+        //  1 CAACG$
+        //  2 AACG$
+        //  3 ACG$
+        //  4 CG$
+        //  5 G$
+        //  6 $
+        let text = b"ACAACG$";
+
+        // 3 and 0 agree on AC and go larger position first
+        let (_f, sa) = build_all_ones(text, Some("11"), 1)?;
+        assert_eq!(sa.suffixes(0..7)?, [6, 2, 3, 0, 1, 4, 5]);
+        assert_eq!(sa.lcps(0..7)?, [0, 0, 1, 2, 0, 1, 0]);
+        assert_eq!(sa.header().seed_mask(), Some(&"11".parse()?));
+
+        // on three characters, 3 and 0 differ and the order is the full
+        // sort's
+        let (_f, sa) = build_all_ones(text, Some("111"), 1)?;
+        assert_eq!(sa.suffixes(0..7)?, [6, 2, 0, 3, 1, 4, 5]);
+        let (_f, full) = build_all_ones(text, None, 1)?;
+        assert_eq!(full.suffixes(0..7)?, [6, 2, 0, 3, 1, 4, 5]);
+        Ok(())
+    }
+
+    #[test]
+    fn an_all_ones_mask_sorts_on_its_length() -> Result<()> {
+        // ACGT and $ at 3 bits: 21 characters in a key, so masks up to
+        // 21 take the masked keys and longer ones the merge sort
+        let text = text_with_repeats(7, 400, &[3, 12, 21, 22, 30, 45]);
+        for q in [1, 2, 3, 12, 13, 20, 21, 22, 23, 30, 31, 45, 46, 200] {
+            let (expected_sa, expected_lcp) = sorted_on_prefix(&text, q);
+            for num_partitions in [1, 3, 64] {
+                let mask = "1".repeat(q);
+                let (_f, sa) = build_all_ones(&text, Some(&mask), num_partitions)?;
+                let n = text.len();
+                assert_eq!(sa.suffixes(0..n)?, expected_sa, "q={q}");
+                assert_eq!(sa.lcps(0..n)?, expected_lcp, "q={q}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_all_ones_mask_past_the_longest_repeat_is_the_full_sort() -> Result<()> {
+        let text = text_with_repeats(19, 2000, &[25, 40]);
+        let n = text.len();
+        let (_f, full) = build_all_ones(&text, None, 16)?;
+        let longest_repeat = full.lcps(0..n)?.into_iter().max().unwrap_or(0);
+        assert!(longest_repeat >= 40, "{longest_repeat}");
+
+        let mask = "1".repeat(longest_repeat + 1);
+        let (_f, masked) = build_all_ones(&text, Some(&mask), 16)?;
+        assert_eq!(masked.suffixes(0..n)?, full.suffixes(0..n)?);
+        assert_eq!(masked.lcps(0..n)?, full.lcps(0..n)?);
+
+        // one shorter, the copies of the longest repeat tie
+        let mask = "1".repeat(longest_repeat);
+        let (_f, masked) = build_all_ones(&text, Some(&mask), 16)?;
+        let (expected, _) = sorted_on_prefix(&text, longest_repeat);
+        assert_eq!(masked.suffixes(0..n)?, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn an_all_ones_mask_searches() -> Result<()> {
+        // copies of the 25-character repeat agree on the first q
+        // characters and may differ in the next one
+        let text = text_with_repeats(23, 1000, &[10, 25, 30]);
+        let q = 25;
+        let (_f, sa) = build_all_ones(&text, Some(&"1".repeat(q)), 8)?;
+        let matching = |query: &[u8]| -> Vec<usize> {
+            (0..text.len())
+                .filter(|&i| text[i..].starts_with(query))
+                .collect()
+        };
+        for start in 0..text.len() - 60 {
+            for len in [1, 5, 10, 24, 25] {
+                let query = &text[start..start + len];
+                let hits = sa.search(query)?;
+                let mut found = hits.suffixes()?;
+                found.sort();
+                assert_eq!(found, matching(query), "{start} {len}");
+                let located: Vec<usize> =
+                    hits.locate()?.iter().map(|l| l.position).collect();
+                assert_eq!(located, found);
+            }
+            // a longer query matches on its first q characters
+            for len in [26, 31, 60] {
+                let query = &text[start..start + len];
+                let mut found = sa.search(query)?.suffixes()?;
+                found.sort();
+                assert_eq!(found, matching(&query[..q]), "{start} {len}");
+            }
+        }
+        assert!(sa.search(b"ACGTACGTACGTACGTACGTACGTACGTAC")?.is_empty());
         Ok(())
     }
 }

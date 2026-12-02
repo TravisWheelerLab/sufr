@@ -123,7 +123,7 @@ pub struct CreateArgs {
     #[arg(short('D'), long, default_value = "%", value_name = "DELIM")]
     pub sequence_delimiter: char,
 
-    /// Spaced seeds mask
+    /// Spaced seeds mask, e.g. 11011, or Q 1s to sort on the first Q characters
     #[arg(short, long, value_name = "MASK")]
     pub seed_mask: Option<SeedMask>,
 

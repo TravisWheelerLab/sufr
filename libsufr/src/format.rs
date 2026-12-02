@@ -298,8 +298,8 @@ impl Header {
 
 /// A seed mask of care (1) and don't-care (0) positions.
 ///
-/// The first and last positions must be a 1, and at
-/// least one position must be a 0.
+/// The first and last positions must be a 1. Under a mask of all 1s, of
+/// length Q, the suffixes are sorted on their first Q characters.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct SeedMask {
     /// The offsets of the care positions, ascending.
@@ -320,9 +320,7 @@ impl SeedMask {
 
     fn from_cares(cares: impl Iterator<Item = Option<bool>>) -> Option<Self> {
         let cares: Vec<bool> = cares.collect::<Option<_>>()?;
-        let valid = cares.first() == Some(&true)
-            && cares.last() == Some(&true)
-            && cares.contains(&false);
+        let valid = cares.first() == Some(&true) && cares.last() == Some(&true);
         valid.then(|| Self {
             positions: (0..cares.len()).filter(|&i| cares[i]).collect(),
         })
@@ -341,6 +339,11 @@ impl SeedMask {
     /// The number of positions, care and don't-care.
     pub(crate) fn len(&self) -> usize {
         self.positions[self.positions.len() - 1] + 1
+    }
+
+    /// Whether every position is a care position.
+    pub(crate) fn is_all_care(&self) -> bool {
+        self.weight() == self.len()
     }
 
     /// The mask as one 1 or 0 byte per position.
@@ -463,11 +466,17 @@ mod tests {
 
     #[test]
     fn test_seed_mask() -> Result<()> {
-        let cases: [(&str, &[usize]); 4] = [
+        let cases: [(&str, &[usize]); 7] = [
+            ("1", &[0]),
+            ("1111", &[0, 1, 2, 3]),
             ("101", &[0, 2]),
             ("11011", &[0, 1, 3, 4]),
             ("110110101", &[0, 1, 3, 4, 6, 8]),
             ("11101101101000011", &[0, 1, 2, 4, 5, 7, 8, 10, 15, 16]),
+            (
+                "11111111111111111111111111111111",
+                &(0..32).collect::<Vec<_>>(),
+            ),
         ];
         for (text, positions) in cases {
             let mask: SeedMask = text.parse()?;
@@ -475,6 +484,7 @@ mod tests {
             assert_eq!(mask.weight(), positions.len());
             assert_eq!(mask.len(), text.len());
             assert_eq!(mask.to_string(), text);
+            assert_eq!(mask.is_all_care(), !text.contains('0'));
 
             let bytes = mask.to_bytes();
             let expected: Vec<u8> = text.bytes().map(|b| b - b'0').collect();
@@ -487,14 +497,14 @@ mod tests {
     #[test]
     fn test_invalid_seed_mask() {
         let invalid = [
-            "", "abc", "1", "11", "111", "1111", "0", "00", "0101", "0111", "1010",
-            "11100", "1021", "1a01",
+            "", "abc", "0", "00", "0101", "0111", "1010", "1110", "01", "11100",
+            "1021", "1a01", "11a1",
         ];
         for text in invalid {
             assert!(text.parse::<SeedMask>().is_err(), "{text}");
         }
 
-        let invalid: [&[u8]; 6] = [&[], &[1], &[1, 1], &[0, 1], &[1, 0], &[1, 2, 1]];
+        let invalid: [&[u8]; 5] = [&[], &[0], &[0, 1], &[1, 0], &[1, 2, 1]];
         for bytes in invalid {
             assert!(SeedMask::from_bytes(bytes).is_none(), "{bytes:?}");
         }

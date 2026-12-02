@@ -266,6 +266,27 @@ fn table() -> Vec<Case> {
             });
         }
     }
+    // a mask of all 1s sorts on the leading characters: within a key
+    // it takes the masked keys, and past one the merge sort, cut off at
+    // the mask's length
+    for input in ["2", "smol", "mostlya2", "spaced_input"] {
+        for mask in [
+            "1",
+            "111",
+            "111111111111111111111",
+            "1111111111111111111111",
+            "1111111111111111111111111111111111111111",
+        ] {
+            cases.push(Case {
+                mask: Some(mask),
+                ..dna(input)
+            });
+            cases.push(Case {
+                mask: Some(mask),
+                ..bytes(input)
+            });
+        }
+    }
     for partitions in [1, 2, 3] {
         cases.push(Case {
             partitions: Some(partitions),
@@ -303,6 +324,10 @@ fn table() -> Vec<Case> {
         "111111111101",
         "1111111111101",
         "111010010100110111",
+        "1111111111",
+        "111111111111",
+        "1111111111111",
+        "11111111111111111111111111111111111111111111111111",
     ] {
         cases.push(Case {
             mask: Some(mask),

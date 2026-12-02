@@ -245,19 +245,14 @@ impl Error for QueryError {
     }
 }
 
-/// A seed mask string that is not 1s and 0s, starting and ending with 1,
-/// with at least one 0.
+/// A seed mask string that is not 1s and 0s starting and ending with 1.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct InvalidSeedMask;
 
 impl Display for InvalidSeedMask {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "a seed mask must be 1s and 0s, start and end with 1, and hold \
-             at least one 0"
-        )
+        write!(f, "a seed mask must be 1s and 0s and start and end with 1")
     }
 }
 
