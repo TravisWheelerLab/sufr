@@ -56,6 +56,7 @@ fn run(cli: Cli) -> Result<()> {
         .unwrap();
 
     match &command {
+        Command::Append(args) => sufr::append(args),
         Command::Count(args) => sufr::count(args),
         Command::Create(args) => sufr::create(args),
         Command::Extract(args) => sufr::extract(args),

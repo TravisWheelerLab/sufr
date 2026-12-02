@@ -3,7 +3,8 @@ use chrono::{DateTime, Local};
 use clap::{builder::PossibleValue, Parser, ValueEnum};
 use format_num::NumberFormat;
 use libsufr::{
-    Hits, OpenOptions, SeedMask, SoftMask, SourceKind, SuffixArray, SuffixArrayBuilder,
+    Hits, OpenOptions, SeedMask, SoftMask, SourceKind, SuffixArray,
+    SuffixArrayAppender, SuffixArrayBuilder,
 };
 use log::info;
 use rayon::prelude::*;
@@ -50,6 +51,9 @@ pub enum Command {
     /// Create sufr file
     Create(CreateArgs),
 
+    /// Add sequences to a sufr file
+    Append(AppendArgs),
+
     /// Extract suffixes from a sufr file
     Extract(ExtractArgs),
 
@@ -70,6 +74,7 @@ impl Command {
     /// The threads and log of the subcommand.
     pub fn run_args(&self) -> &RunArgs {
         match self {
+            Command::Append(args) => &args.run,
             Command::Count(args) => &args.run,
             Command::Create(args) => &args.run,
             Command::Extract(args) => &args.run,
@@ -130,6 +135,41 @@ pub struct CreateArgs {
     /// Also write the LCP array
     #[arg(long)]
     pub write_lcp: bool,
+
+    #[command(flatten)]
+    pub run: RunArgs,
+}
+
+#[derive(Debug, Parser)]
+#[command(about, alias = "ap")]
+pub struct AppendArgs {
+    /// Sufr file
+    #[arg(value_name = "SUFR")]
+    pub file: String,
+
+    /// Input file of the sequences to add
+    #[arg(value_name = "INPUT")]
+    pub input: String,
+
+    /// Subproblem count
+    #[arg(short, long, value_name = "NUM_PARTS", default_value = "1024")]
+    pub num_partitions: usize,
+
+    /// The extra memory budget (in MiB) during merging; default: size of the text
+    #[arg(long, value_name = "MIB")]
+    pub memory_budget: Option<usize>,
+
+    /// Output file; default: replace SUFR
+    #[arg(short, long, value_name = "OUTPUT")]
+    pub output: Option<String>,
+
+    /// Character that separates the sequences of SUFR
+    #[arg(short('D'), long, default_value = "%", value_name = "DELIM")]
+    pub sequence_delimiter: char,
+
+    /// Allow any character in INPUT: by default, one that is not a nucleotide or amino-acid code is an error
+    #[arg(long)]
+    pub general_alphabet: bool,
 
     #[command(flatten)]
     pub run: RunArgs,
@@ -439,6 +479,34 @@ pub fn create(args: &CreateArgs) -> Result<()> {
     let meta = fs::metadata(outfile)?;
     let bytes_written = meta.len();
 
+    let num_fmt = NumberFormat::new();
+    info!(
+        "Wrote {} byte{} to '{outfile}' in {:?}",
+        num_fmt.format(",.0", bytes_written as f64),
+        if bytes_written == 1 { "" } else { "s" },
+        now.elapsed()
+    );
+
+    Ok(())
+}
+
+pub fn append(args: &AppendArgs) -> Result<()> {
+    let outfile = args.output.as_ref().unwrap_or(&args.file);
+    let mut appender = SuffixArrayAppender::from_sequence_file(
+        &args.file,
+        &args.input,
+        args.sequence_delimiter as u8,
+    )?
+    .with_num_partitions(args.num_partitions)
+    .with_general_alphabet(args.general_alphabet);
+    if let Some(mib) = args.memory_budget {
+        appender = appender.with_memory_budget(mib << 20);
+    }
+
+    let now = Instant::now();
+    appender.append_to_file(outfile)?;
+
+    let bytes_written = fs::metadata(outfile)?.len();
     let num_fmt = NumberFormat::new();
     info!(
         "Wrote {} byte{} to '{outfile}' in {:?}",

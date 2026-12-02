@@ -1322,6 +1322,69 @@ fn create_takes_threads_after_the_subcommand() -> Result<()> {
 
 // --------------------------------------------------
 #[test]
+fn append_same_bytes_as_create() -> Result<()> {
+    let dir = TempDir::new()?;
+    let path = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+    let (old, new) = (path("old.fa"), path("new.fa"));
+    let (part, whole, out) = (path("part.sufr"), path("whole.sufr"), path("out.sufr"));
+
+    // the first record, and the records after it
+    let fasta = fs::read_to_string(SEQ3)?;
+    let second = fasta[1..].find('>').unwrap() + 1;
+    fs::write(&old, &fasta[..second])?;
+    fs::write(&new, &fasta[second..])?;
+    for mask in [&[][..], &["--seed-mask", "1101"]] {
+        let create = |out: &str, input: &str| {
+            let mut args = vec!["create", "--dna", "--write-lcp", "-o", out, input];
+            args.extend_from_slice(mask);
+            run_stdout(&args)
+        };
+        create(&whole, SEQ3)?;
+        create(&part, &old)?;
+
+        // to another file, then over the sufr file
+        run_stdout(&["append", "-o", &out, &part, &new])?;
+        assert!(fs::read(&out)? == fs::read(&whole)?);
+        run_stdout(&["append", &part, &new])?;
+        assert!(fs::read(&part)? == fs::read(&whole)?);
+    }
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn append_refuses_what_create_refuses() -> Result<()> {
+    let dir = TempDir::new()?;
+    let path = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+    let (old, new) = (path("old.fa"), path("new.fa"));
+    let (part, whole, out) = (path("part.sufr"), path("whole.sufr"), path("out.sufr"));
+    fs::write(&old, ">r1\nACGTACGT\n")?;
+    fs::write(&new, ">r2\nGGATC>r3 len=8\nACGT\n")?;
+    run_stdout(&["create", "-o", &part, &old])?;
+
+    let output = Command::cargo_bin(PRG)?
+        .args(["append", "-o", &out, &part, &new])
+        .output()?;
+    assert!(!output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stderr)?,
+        "Error: the input has characters that are not nucleotide or \
+         amino-acid codes: ' ' (1), '3' (1), '8' (1), '=' (1), '>' (1); \
+         the first is at position 6 of record 'r2'; check the sequence \
+         file, or pass --general-alphabet if the text is meant to hold them\n"
+    );
+    assert!(fs::metadata(&out).is_err(), "nothing written");
+
+    let both = path("both.fa");
+    fs::write(&both, [fs::read(&old)?, fs::read(&new)?].concat())?;
+    run_stdout(&["create", "--general-alphabet", "-o", &whole, &both])?;
+    run_stdout(&["append", "--general-alphabet", "-o", &out, &part, &new])?;
+    assert!(fs::read(&out)? == fs::read(&whole)?);
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
 fn output_closed_early_is_not_an_error() -> Result<()> {
     // the listing fills the pipe, so a write fails once the reader has
     // closed it, as it does under head

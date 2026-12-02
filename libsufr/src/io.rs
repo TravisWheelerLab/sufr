@@ -6,7 +6,9 @@ use std::{
     fs::File,
     io,
     ops::{Add, Sub},
-    slice,
+    panic, slice,
+    sync::mpsc::{self, SyncSender},
+    thread,
 };
 
 mod sealed {
@@ -146,6 +148,16 @@ pub(crate) fn read_exact_at(
     }
 }
 
+/// Fill `buf` from `offset`, in parallel 64 MB chunks.
+pub(crate) fn read_all_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
+    const CHUNK_LEN: usize = 1 << 26;
+    buf.par_chunks_mut(CHUNK_LEN)
+        .enumerate()
+        .try_for_each(|(i, chunk)| {
+            read_exact_at(file, chunk, offset + (i * CHUNK_LEN) as u64)
+        })
+}
+
 /// Write all of `buf` at `offset`, in parallel 64 MB chunks.
 pub(crate) fn write_all_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()> {
     const CHUNK_LEN: usize = 1 << 26;
@@ -171,12 +183,110 @@ fn write_whole_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()
     Ok(())
 }
 
+/// The writes to one file, made in turn by one thread for the threads
+/// that queue them.
+//
+// buffered writes to one file take turns in the kernel however many
+// threads make them: ext4 holds the inode's lock for the length of each.
+// threads that wait there use CPU, and all of them together write
+// slower than one does. when 32 threads appended 63 Mbp to a 3 Gbp
+// genome, they wrote the merged suffix array at 1.3 to 1.5 GB/s between
+// them, and this one thread wrote it at 1.85 GB/s
+pub(crate) struct Writer<'a> {
+    queue: SyncSender<Write<'a>>,
+}
+
+type Write<'a> = Box<dyn FnOnce(&File) -> io::Result<()> + Send + 'a>;
+
+impl<'a> Writer<'a> {
+    /// The value of `work`, run with a writer to `file`, once every write
+    /// queued is made. An error is that of a write.
+    pub(crate) fn scope<T>(
+        file: &'a File,
+        work: impl FnOnce(&Writer<'a>) -> T,
+    ) -> io::Result<T> {
+        thread::scope(|scope| {
+            // a queue of as many writes as there are threads keeps this
+            // one busy while the others start their next arrays, at the
+            // cost of holding that many more arrays in memory
+            let (queue, writes) =
+                mpsc::sync_channel::<Write<'a>>(rayon::current_num_threads());
+            let writing = scope
+                .spawn(move || writes.into_iter().try_for_each(|write| write(file)));
+            let writer = Writer { queue };
+            let value = work(&writer);
+            drop(writer);
+            writing
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic))?;
+            Ok(value)
+        })
+    }
+
+    /// Queue the write of `values` at `offset`. An error means a write
+    /// before this one failed, and `scope` returns that failure.
+    pub(crate) fn write<T: Int>(&self, values: Vec<T>, offset: u64) -> io::Result<()> {
+        self.push(Box::new(move |file| {
+            write_whole_at(file, as_bytes(&values), offset)
+        }))
+    }
+
+    /// Queue the write of `bytes` at `offset`, as `write` does.
+    pub(crate) fn write_bytes(&self, bytes: &'a [u8], offset: u64) -> io::Result<()> {
+        self.push(Box::new(move |file| write_whole_at(file, bytes, offset)))
+    }
+
+    fn push(&self, write: Write<'a>) -> io::Result<()> {
+        self.queue
+            .send(write)
+            .map_err(|_| io::Error::other("an earlier write failed"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{as_bytes, as_bytes_mut};
+    use super::{as_bytes, as_bytes_mut, Writer};
     use pretty_assertions::assert_eq;
+    use rayon::prelude::*;
+    use std::fs::{self, File};
+    use tempfile::NamedTempFile;
 
     type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+
+    #[test]
+    fn writer_makes_the_writes_of_many_threads() -> Result<()> {
+        let out = NamedTempFile::new()?;
+        let head = b"head".as_slice();
+        let queued = Writer::scope(out.as_file(), |writer| {
+            writer.write_bytes(head, 0)?;
+            (0..100u32).into_par_iter().try_for_each(|i| {
+                writer.write(vec![i, i], head.len() as u64 + 8 * i as u64)
+            })
+        })?;
+        queued?;
+
+        let expected: Vec<u32> = (0..100).flat_map(|i| [i, i]).collect();
+        let written = fs::read(out.path())?;
+        assert_eq!(&written[..head.len()], head);
+        assert_eq!(&written[head.len()..], as_bytes(&expected));
+        Ok(())
+    }
+
+    #[test]
+    fn writer_returns_a_failed_write() -> Result<()> {
+        // a file opened to read refuses the first write, and the
+        // writes queued after it find the writer gone
+        let out = NamedTempFile::new()?;
+        let read_only = File::open(out.path())?;
+        let result = Writer::scope(&read_only, |writer| {
+            for i in 0..100u64 {
+                let _ = writer.write(vec![i], 8 * i);
+            }
+        });
+        let error = result.expect_err("the write was refused");
+        assert_ne!(error.to_string(), "an earlier write failed");
+        Ok(())
+    }
 
     #[test]
     fn test_as_bytes_mut() -> Result<()> {
