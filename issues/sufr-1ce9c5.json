@@ -1,0 +1,30 @@
+{
+  "id": "sufr-1ce9c5",
+  "title": "Should each turn be sorted as one unit, with no partitions?",
+  "body": "Three layers split a build today, all in `libsufr/src/build.rs`:\n\n- A bucket is the first 16 bits of a suffix's key. `cut_partitions` cuts partitions of about equal size along bucket edges.\n- A partition is a run of buckets and the unit one thread sorts in `sort_partition`. The default is 1,024 partitions, set by `-n`.\n- A turn is a run of partitions whose suffixes fit in the memory budget. `turns` cuts them, and each turn gathers its suffixes in one scan of the text.\n\nInside a turn, one thread sorts each partition, apart from the nested `rayon::join` in `merge_sort` for tie runs over 8,192 suffixes. A turn ends when its largest partition ends.\n\n## Options\n\n### Keep partitions and balance them\n\nCut finer partitions (sufr-d217b7), and send partitions over some size down a second path that sorts in parallel inside the partition. Cost: two sort paths, and a size threshold to tune.\n\n### Sort each turn as one unit\n\nPartitions go away. A turn is a contiguous range of keys, sized by the memory budget. The gather scan writes the turn's suffixes and keys into one array. The sort runs over the whole turn: a parallel sort by key, then the tie runs in parallel, with large runs split further by `merge_sort` and a parallel merge (sufr-7746c1). The turn is written in one piece, and the LCP across turns is computed the way the LCP across partitions is today.\n\n- Buckets keep their job of cutting turns, and the memory budget sets the turn size.\n- Threads share work at the grain of the sort, so no thread waits on a large partition. The largest tie run that cannot be split bounds the wait at a turn's end, and sufr-7746c1 and sufr-57d0c6 shrink that run.\n- `-n`, `with_num_partitions`, `partition_of`, the per-chunk `counting_sort` and the mutexes in the gather scan are removed.\n\nCost: one large sort per turn in place of many small ones, and nobody has measured how a sort over a whole turn uses the cache. A turn's output is written when the whole turn is sorted, not partition by partition. Partitions and `-n` are Ken Youens-Clark's design from `beaf3f7`, so this option undoes a person's decision.\n\n## Lean\n\nSort each turn as one unit. It keeps the fine cut, the memory bound and the threading with one layer fewer, and a pathological bucket needs no second sort path. The measurement in sufr-c9a45e decides whether the wait is large enough to justify the change.\n\nThe `.sufr` bytes do not change under either option, since the order of the suffixes and their LCPs stay the same.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [
+    "sufr-c9a45e"
+  ],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:30:26.397497549Z",
+  "updated_at": "2026-12-02T20:30:26.397497549Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
