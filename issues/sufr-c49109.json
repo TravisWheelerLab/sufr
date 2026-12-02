@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-02T19:38:42.983267901Z",
   "defer_until": null,
   "created_at": "2026-12-02T19:18:38.986879755Z",
-  "updated_at": "2026-12-02T19:23:42.983267901Z",
+  "updated_at": "2026-12-02T19:23:59.482838192Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "f454e480",
+      "at": "2026-12-02T19:23:59.482836944Z",
+      "author": "Travis/a4ae5d97",
+      "text": "## Answer: a string heap would compare about as many bytes as sufr does now\n\n**What the paper gives.** A T-way merge of sorted string lists. Each heap node keeps the LCP of its string with its parent's, and Myers proves that the merge compares at most `|s1| + sum of lcp(s[i-1], s[i])` characters, taken over the output order (Theorem 2). The collision heap makes a string that occurs in several lists cheap to pass through. Durbin's `heapifyString` follows Figure 2 branch for branch, and it lets the caller pass a lower bound on a string's LCP with the one before it in its list.\n\n**What sufr has.** `merge` in `libsufr/src/build.rs` (line 1445 at `f154a6b`) is the two-way LCP merge taken from CaPS-SA. It compares bytes only when both heads have the same LCP with the last output, and it starts after that LCP. Every byte it compares raises some suffix's LCP with its neighbour, so sorting a tie run costs about the sum of the final LCPs. That is the paper's bound.\n\n**Measured on mtb200** (2026-12-02; libsais SA and PLCP on the text as sufr builds it; n = 871,470,371). The LCP array sums to 1.178e13, with mean 13,520 and maximum 178,980. The profile of 0.8.0 in `HANDOFF.md` counted 9.67e12 bytes walked in the tie merge, which is 82% of that sum. I did not repeat the profile.\n\n**The collision heap has nothing to do here.** Two suffixes of one text are never equal.\n\n**What would cut the bytes, by the same measurement.** Stopping every comparison after a fixed number of bytes, which is what ranks from a difference-cover sample allow:\n\n| Stop after | Bytes: sum of min(lcp, cap) | Share of the LCP sum |\n|---|---|---|\n| 64 | 5.5e10 | 0.47% |\n| 256 | 2.2e11 | 1.9% |\n| 1,024 | 8.4e11 | 7.1% |\n| 4,096 | 3.0e12 | 25% |\n\nThe table counts compared bytes only. It leaves out sorting the sample and looking up ranks. A text-order (Kasai) pass over the finished array compares 8.7e8 characters, one per suffix, and only 0.56% of suffixes have an LCP other than their text predecessor's less one.\n\n**The bug in the pseudocode.** I found one by reading: the last `Case 5.2` test in Figure 2 is `x[px] <= vl[py]`, and `py` has no value there. Durbin wrote `x[px] <= sl[px]`. His commit `ef00e30` (\"fix termination bug\") changed his own end-of-list string from 0xff to 0x7f. I ran neither code.\n\nProgram and output: `lcpstats/` in `~/notebook/2026/11-28-sufr-analysis` on catalyst.",
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "8fe6daa",
