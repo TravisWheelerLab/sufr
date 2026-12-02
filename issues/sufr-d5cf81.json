@@ -1,0 +1,28 @@
+{
+  "id": "sufr-d5cf81",
+  "title": "Searching with a max query length",
+  "body": "When a query command gets `-m` and the suffixes are opened in memory, `typed::open` in `libsufr/src/typed.rs` builds a subsample of the suffix array and caches it under `~/.sufr`. Each child is a decision about that path.\n\n- sufr-664c3b: when the subsample is built, if at all.\n- sufr-22b9c3: whether the cache stays, and where it is written.\n- sufr-fcda39: how the code spells \"no cap\" in place of 0.\n\nDecide sufr-664c3b first, since its answer sets what the other two have left to settle.",
+  "type": "milestone",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:20:21.070026608Z",
+  "updated_at": "2026-12-02T20:20:21.070026608Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
