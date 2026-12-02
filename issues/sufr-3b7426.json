@@ -1,7 +1,7 @@
 {
   "id": "sufr-3b7426",
   "title": "Even work across threads in each turn",
-  "body": "placeholder",
+  "body": "A turn in `SuffixArrayBuilder::build` (`libsufr/src/build.rs`) gathers the suffixes of a run of partitions, sorts the partitions in parallel, and waits for the last one before the next turn starts. When one partition is much larger than the rest, the other threads sit idle until it ends. The children measure that wait and try ways to shrink it.\n\n- sufr-c9a45e: measure partition sizes and the wait at the end of each turn.\n- sufr-d217b7: cut partitions more evenly with wider buckets or sampled boundaries.\n- sufr-1ce9c5: sort each turn as one unit with the threads inside it, so partitions go away.\n- sufr-7746c1: run the top merge of a large tie run in parallel.\n- sufr-57d0c6: order a tie run of one repeated character from positions alone.\n- sufr-d747e5: gather the next turn while the current one sorts.\n\nNone of them changes the bytes of a `.sufr` file. Each touches a hot loop, so each lands with a before-and-after benchmark board.",
   "type": "milestone",
   "status": "open",
   "priority": 2,
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:01.079796546Z",
-  "updated_at": "2026-12-02T20:30:01.079796546Z",
+  "updated_at": "2026-12-02T20:30:26.42526307Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
