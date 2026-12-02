@@ -1,0 +1,28 @@
+{
+  "id": "sufr-c9a45e",
+  "title": "How long do threads wait for the largest partition at the end of each turn?",
+  "body": "`cut_partitions` in `libsufr/src/build.rs` cuts the bucket counts into at most `num_partitions` partitions (default 1,024, set by `-n`) and never splits a bucket. A bucket is the first 16 bits of a suffix's key (`BUCKET_BITS`). DNA packs 3 bits per character, so a DNA bucket is the first 5 characters of a suffix. Every indexed DNA suffix starts with A, C, G, T or `$`, so most suffixes fall into the 1,024 buckets of plain ACGT 5-mers. On DNA, most partitions then hold one or a few 5-mers, and a partition's size follows how often its 5-mers occur in the genome.\n\n`turns` groups partitions into turns of at most `budget / per_suffix` suffixes. The default budget is the text's length in bytes, and hg38 takes 12 bytes per suffix, so a build of hg38 makes about a dozen turns of about 85 partitions. Each turn sorts its partitions with `into_par_iter` and waits for all of them before the next scan. That gives about 21 partitions per thread at 4 threads and fewer than 3 at 32.\n\nNobody has measured how uneven the partitions are or how long the threads wait.\n\n## Proposal\n\nA build that logs each partition's suffix count, bucket range and sort time, and each turn's wall time from the start of its sort to the end of its last partition. From those, for each input:\n\n- the largest, median and smallest partition, and the largest buckets with their k-mers\n- the idle time of each turn, as 1 - (sum of sort times) / (threads x turn wall time)\n- the share of the build spent idle\n\nInputs are hg38, hs1 and one protein set, at 4 threads. The logging stays off dev, on a branch or a patch under `tmp-claude/`.\n\n## Open\n\n- A partition's sort time is measured on the thread that started it. The nested `rayon::join` in `merge_sort` lets other threads help with a large tie run, so the idle formula is approximate.\n- At 4 threads a turn has about 21 partitions per thread, which hides imbalance better than 32 threads would. If the wait looks small at 4, a run at more threads may be needed before calling it small.\n- Where hs1 and a protein set are on the machine that runs this.",
+  "type": "spike",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:30:01.091326167Z",
+  "updated_at": "2026-12-02T20:30:01.091326167Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
