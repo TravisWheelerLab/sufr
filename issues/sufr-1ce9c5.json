@@ -15,7 +15,7 @@
   "lease_expires": "2026-12-02T23:15:39.210948779Z",
   "defer_until": null,
   "created_at": "2026-12-02T20:30:26.397497549Z",
-  "updated_at": "2026-12-02T23:16:01.906330962Z",
+  "updated_at": "2026-12-02T23:36:50.799772013Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "at": "2026-12-02T23:16:01.906329922Z",
       "author": "Jack Roddy/1192b73e",
       "text": "Prototype on the local branch `turn-sort`, not committed. It changes less than the issue's second option describes, and reaches the same property: threads share work inside a turn instead of one thread per partition.\n\n- `sort_partition` sorts by key with `par_sort_unstable_by_key` once a partition holds more than `PAR_GRAIN_SIZE` (8,192) suffixes, and keeps the sequential code below that.\n- A new `order_runs` splits the tie-run loop with `rayon::join` at a change of key near the middle, so no run is split, and sets the LCP at the seam from the keys. One run over the whole slice still goes to `order_ties` and its nested `merge_sort`.\n- With `-n` above the bucket count, `cut_partitions` gives each nonempty bucket its own partition. That is what removing partitions would hard-code, so the measurements below use `-n 100000000` through a wrapper script and the removal is not written yet.\n- `oracle.rs` gains an inline case of two runs of A (12,000 and 9,000) that puts about 21,000 suffixes in one bucket. It is the first case that reaches the split. Adding 1 to the seam LCP makes it fail.\n\nMeasured on an AMD Ryzen 7 9800X3D at 4 threads:\n\n| build | hg38, two runs | hg38 bytes |\n|---|---|---|\n| dev `f154a6b` | 68.4 s, 69.1 s | |\n| threads inside partitions, default `-n` | 70.6 s, 69.9 s | identical to dev |\n| threads inside, one bucket per partition | 69.7 s, 68.7 s | identical to dev |\n\nOn the benchmark suite's 10 MiB fixtures, the one-bucket build is within 3% of dev on long-n, long-repeats, protein and mask-protein. It is 5 to 7% slower on the three mask-dna rows and up to 12% slower on normal. Those builds take 0.1 to 0.2 s, and sequential code for small partitions did not change the result.\n\nAt 4 threads the turn-end wait was 3% of an hg38 build (sufr-c9a45e), so 4 threads cannot show the gain this targets. The prototype costs about nothing on hg38 at 4 threads and a few percent on small inputs.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "931c5493",
+      "at": "2026-12-02T23:36:50.799771233Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The same prototype against dev at 8 and 16 threads, on the same AMD Ryzen 7 9800X3D. The machine has 8 physical cores, so 16 threads uses both hyperthreads of each core. Each row is the median of three runs, with the builds interleaved. The output bytes are identical to dev on both genomes at both thread counts.\n\n| input | threads | dev | prototype | speedup |\n|---|---|---|---|---|\n| hg38 | 4 | 68.7 s | 69.2 s | 0.99x |\n| hg38 | 8 | 44.9 s | 42.8 s | 1.05x |\n| hg38 | 16 | 42.1 s | 38.1 s | 1.10x |\n| hs1 | 8 | 44.5 s | 42.7 s | 1.04x |\n| hs1 | 16 | 40.9 s | 37.1 s | 1.10x |\n\nThe 4-thread hg38 row is the mean of two runs, from the earlier note. Peak memory stayed within 4% of dev at every count.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
