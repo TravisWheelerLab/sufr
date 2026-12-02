@@ -1068,6 +1068,30 @@ fn create_num_partitions_same_bytes() -> Result<()> {
 
 // --------------------------------------------------
 #[test]
+fn create_all_ones_seed_mask() -> Result<()> {
+    // ACGTACGT%ACGTACGT$ sorted on the first 4 characters
+    let outfile = NamedTempFile::new()?;
+    let outpath = outfile.path().to_string_lossy().to_string();
+    run_stdout(&["create", "--dna", "-s", "1111", "-o", &outpath, SEQ2])?;
+
+    let (stdout, _) = run_stdout(&["summarize", &outpath])?;
+    assert!(
+        Regex::new(r"Seed mask\s+\|\s+1111\s")?.is_match(&stdout),
+        "{stdout}"
+    );
+
+    // a query longer than the mask matches on its first 4 characters
+    let (stdout, _) =
+        run_stdout(&["count", &outpath, "ACGT", "GTAC", "CGT$", "ACGTAC", "TTTT"])?;
+    assert_eq!(stdout, "ACGT 4\nGTAC 2\nCGT$ 1\nACGTAC 4\nTTTT 0\n");
+
+    let (stdout, _) = run_stdout(&["locate", &outpath, "GTAC"])?;
+    assert_eq!(stdout, "GTAC\nABC 2\nDEF 2\n//\n");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
 fn create_default_output_name() -> Result<()> {
     let dir = TempDir::new()?;
     let input = fs::canonicalize(SEQ1)?;

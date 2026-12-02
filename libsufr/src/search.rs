@@ -229,10 +229,17 @@ impl<W: Int, T: Source<u8>, S: Source<W>> TypedSuffixArray<W, T, S> {
     ) -> io::Result<Comparison> {
         let max_query_len = self.max_query_len;
         let lcp = self.query_lcp(query, suffix_pos, skip)?;
+        let seed_mask = self.header.seed_mask();
         let cmp = if (max_query_len > 0) && (lcp >= max_query_len) {
             Ordering::Equal
+        } else if seed_mask.is_some_and(|m| lcp >= m.weight()) {
+            // suffixes that agree on every care position are in position
+            // order, not text order, so comparing the query's bytes past
+            // the mask would send the search the wrong way. A query that
+            // matches every care position is a match
+            Ordering::Equal
         } else {
-            let full_offset = match self.header.seed_mask() {
+            let full_offset = match seed_mask {
                 Some(seed_mask) => mask_offset(lcp, seed_mask),
                 None => lcp,
             };

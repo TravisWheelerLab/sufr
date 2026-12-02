@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text, add to the bits per character and so shorten the sort key. The
   warning lists them with their counts and names the first record that
   holds one.
+- `sufr create --seed-mask` and `SeedMask` accept a mask of all 1s.
+  With a mask of _Q_ 1s, the build sorts the suffixes on their first _Q_
+  characters, with ties at the later position first, as under other
+  masks. The result is an index for queries of up to _Q_ characters,
+  and the build can be faster than the full sort because no comparison
+  reads past _Q_ characters. A mask must still start and end with 1.
 
 ### Changed
 
@@ -42,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge sort replaced a cache entry on nearly every call. hg38 without
   `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
   is unchanged.
+
+### Fixed
+
+- On a file sorted by a seed mask, a query longer than the mask matches
+  on the mask's care positions. Search used to compare it also at the
+  byte after the mask, which could miss hits when suffixes that agree
+  on the care positions differ at that byte.
 
 ## 0.8.0 - 2026-11-25
 

@@ -79,7 +79,7 @@ Options:
   -i, --ignore-softmask             Ignore suffixes in soft-mask/lowercase regions: same as --soft-mask N
       --soft-mask <MODE>            Lowercase characters: fold (to uppercase), preserve, or one character to write over each [default: fold]
   -D, --sequence-delimiter <DELIM>  Character to separate sequences, not in any sequence and not below $ [default: %]
-  -s, --seed-mask <MASK>            Spaced seeds mask
+  -s, --seed-mask <MASK>            Spaced seeds mask, e.g. 11011, or Q 1s to sort on the first Q characters
       --write-lcp                   Also write the LCP array
   -t, --threads <THREADS>           Number of threads
       --log <LOG>                   Log level [possible values: info, debug]
@@ -116,6 +116,10 @@ Pass `--general-alphabet` to index a text that is meant to hold other characters
 
 Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow; a key typically holds 21 characters of DNA.
 With `--seed-mask`, the key holds only the mask's care positions.
+A mask must start and end with 1.
+With a mask of all 1s, of length _Q_, we sort suffixes on their first _Q_ characters, and suffixes that agree on those go latest position first, as under any mask.
+The result is an index for queries of up to _Q_ characters, and the build can be faster than the full sort because no comparison reads past _Q_ characters.
+A longer query matches on its first _Q_ characters, so its hits can include suffixes that differ after them.
 In a first pass, we count the suffixes in each bucket of leading characters and group adjacent buckets into at most `--num-partitions` partitions of roughly equal size.
 We sort each partition by its keys and merge sort only the runs of suffixes whose keys are equal.
 `--memory-budget` sets how many bytes of suffixes we hold in memory at once; if the suffixes need more, we scan the text once per budget.
