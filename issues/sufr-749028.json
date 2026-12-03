@@ -3,20 +3,20 @@
   "title": "Can the gather scans cost less at the same memory budget?",
   "body": "Each turn in `SuffixArrayBuilder::build` (`libsufr/src/build.rs`) runs `gather_chunk` over the whole text. For every position it rolls the key, tests `keep` and whether the key's bucket falls in the turn's range, and copies the suffixes that pass into a thread's buffer. Each chunk then counting-sorts them by partition and appends them under a mutex. The default memory budget gives about 12 turns on hg38 and hs1, so the text is scanned about 12 times. At 48 threads on hg38 the gather scans take about 3.0 s of an 18.7 s build, and about 3.9 s on hs1.\n\n## Proposal\n\nFind a cheaper scan at the same memory budget, and measure the gather phase against the current one with three interleaved runs per build at 48 threads. A larger budget, which means fewer turns, does not count: it speeds every approach and is already a runtime option.\n\n## Open\n\n- Jack expects this to be hard to win. The per-position work is already a table lookup, a shift and two compares, and the scan reads the text in order.\n- Whether any part of the per-turn work can be done once in the count pass instead, without holding more than the budget allows.",
   "type": "spike",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": "sufr-3b7426",
   "blocked_by": [],
   "related": [],
   "assignee": "Jack Roddy/c6af7f55",
-  "lease_expires": "2026-12-03T13:48:36.994241817Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T08:27:30.879145125Z",
-  "updated_at": "2026-12-03T14:33:30.611184415Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T14:53:43.509671192Z",
+  "closed_at": "2026-12-03T14:53:43.509671192Z",
+  "close_reason": "Answered yes. Gathering every turn into one arena reused across turns cut hs1's gather from 3.76 to 3.10 s at the same budget. With the arena on huge pages the sort got faster too. Rounds 7 to 9 are in the notes, and landing it is sufr-9340e8.",
+  "resolution": "done",
   "notes": [
     {
       "id": "6bfd0fe2",
@@ -40,6 +40,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
   }
 }
