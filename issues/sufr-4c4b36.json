@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:44:43.297591419Z",
-  "updated_at": "2026-12-03T03:44:43.297591419Z",
+  "updated_at": "2026-12-03T05:00:30.554750462Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "235242c8",
+      "at": "2026-12-03T05:00:30.554749722Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Sized from the LCP arrays of dev builds (`f154a6b`, `--dna --write-lcp`) of hg38 and hs1. A scratch program read each LCP array through `SuffixArray::lcps`. A suffix is in a tie run under keys of k characters when it shares at least k characters with the suffix before or after it in sorted order. A run of n suffixes stands in for `merge_sort`'s work on it as n log2 n. Escaped keys hold 31 characters, so the 31-character rows approximate them. They ignore the few keys an escape cuts short.\n\n| genome | key | suffixes in tie runs | runs | mean run | largest run | sum of n log2 n |\n|---|---|---|---|---|---|---|\n| hg38 | 21 characters (today) | 851,244,789 (27.9%) | 134,973,941 | 6.3 | 381,802 | 4.99e9 |\n| hg38 | 31 characters | 602,300,518 (19.8%) | 113,271,035 | 5.3 | 95,129 | 2.94e9 |\n| hs1 | 21 characters (today) | 884,557,679 (28.4%) | 100,676,828 | 8.8 | 480,559 | 6.28e9 |\n| hs1 | 31 characters | 628,137,764 (20.2%) | 76,517,621 | 8.2 | 182,981 | 4.08e9 |\n\n- 31-character keys take 29% of tied suffixes out of tie runs on both genomes, and cut the n log2 n total by 41% on hg38 and 35% on hs1.\n- The largest tie run shrinks to a quarter on hg38 and to under two fifths on hs1. Many suffixes in today's largest runs share 21 to 30 characters, not hundreds.\n- The pairs removed are the cheapest for `merge_sort`, since they differ within 10 characters after the key. The time saved will be smaller than the n log2 n figure, and only a build can measure it.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
