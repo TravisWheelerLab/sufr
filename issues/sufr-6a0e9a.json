@@ -1,0 +1,28 @@
+{
+  "id": "sufr-6a0e9a",
+  "title": "Can sampled pivots split a large gathered bucket into target-size partitions cheaply?",
+  "body": "Target-size partitions are built from whole buckets, so a partition cannot be smaller than one bucket, and an oversized bucket is sorted with threads inside it. Wider buckets make buckets smaller, at the cost of a larger histogram.\n\n## Proposal\n\nSplit a bucket larger than the target after the gather scan, inside the turn. Take a sample of the 64-bit keys of the gathered, unsorted bucket. Sort the sample and pick pivots at its quantiles. Divide the bucket into sub-partitions by key range, one counting pass and one scatter pass over the bucket, and sort each sub-partition with one thread. The sub-partitions stay in key order, so their output offsets follow from their sizes.\n\n## Cost\n\nTwo extra passes over each split bucket, inside the turn and in parallel across buckets. No change to the count pass or the histogram.\n\n## Open\n\n- A run of equal 64-bit keys cannot be split by key range. A bucket that is one long run, such as AAAAAAA, still needs threads inside or the runs-of-one-character shortcut in sufr-57d0c6.\n- Whether this makes wider buckets unnecessary. It competes with the wider-buckets spike sufr-d217b7.",
+  "type": "spike",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:22:00.545815738Z",
+  "updated_at": "2026-12-03T03:22:00.545815738Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": null
+  }
+}
