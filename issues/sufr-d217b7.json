@@ -3,7 +3,7 @@
   "title": "Do wider buckets give target-size partitions fine enough to pay for their cost?",
   "body": "A bucket is the first characters of a suffix's key: `Packing::bucket` takes the top `bits_per_char * chars_per_bucket` bits, with `chars_per_bucket` set from `BUCKET_BITS` (16 on dev). `cut_partitions` and `cut_to_target` never split a bucket. A partition can therefore not be smaller than one bucket, and the bucket size sets the smallest target T that target-size partitions can reach.\n\n| bucket width | DNA characters | DNA bucket numbers | typical ACGT bucket on hg38 |\n|---|---|---|---|\n| 16 bits | 5 | 2^15 | about 3M suffixes |\n| 20 bits | 6 | 2^18 | about 750k |\n| 22 bits | 7 | 2^21 | about 190k |\n| 24 bits | 8 | 2^24 | about 48k |\n\nThe branch `turn-sort` reads the width from the temporary variable `SUFR_BUCKET_BITS`. At 20 and 22 bits the build's results did not change, and the notes on sufr-1ce9c5 hold the timings. At 22 bits with one histogram per thread, counting took 0.17 s and gathering 3.3 to 4.4 s, about as on dev.\n\n## Proposal\n\nA 24-bit round at 48 threads on hg38 and hs1, with target-size partitions at T 64k and 128k, once the count pass keeps 32-bit counters per thread. Report the count and gather phases beside the total.\n\n## Out of scope\n\n- Splitting a gathered bucket at sampled pivots, its own spike.\n- Partitions as ranges of 64-bit keys with no buckets, its own spike.\n\n## Open\n\n- At 24 bits, `partition_of` holds 2^24 entries, and each chunk's `counting_sort` in the gather scan spans the partitions of one turn. Neither has been measured at that size.",
   "type": "spike",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -16,10 +16,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.821297085Z",
-  "updated_at": "2026-12-03T04:40:17.351818187Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T04:40:17.363713103Z",
+  "closed_at": "2026-12-03T04:40:17.363713103Z",
+  "close_reason": "No beyond 22 bits. With three interleaved runs at 48 threads, 24-bit buckets at T 64k and 128k were no faster than 22 bits at T 256k on hg38 and 0.7 to 0.8 s slower on hs1, and partitions under about 190k suffixes did not shorten the sort; see the last note. 22 bits with target-size partitions is the working width.",
+  "resolution": "done",
   "notes": [
     {
       "id": "6adcc704",
@@ -35,6 +35,9 @@
       "commit": "f154a6b",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
   }
 }
