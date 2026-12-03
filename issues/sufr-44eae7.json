@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T12:50:25.922340625Z",
+  "updated_at": "2026-12-03T14:05:49.571928969Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -71,6 +71,14 @@
       "at": "2026-12-03T12:50:25.922337828Z",
       "author": "Travis/a4ae5d97",
       "text": "Long runs of one character are confirmed quadratic under anchors. hg38 without `--dna`: unchanged build 71.3 s, anchors killed at the 40-minute limit. Reproduced small: 5 Mb of random DNA holding runs of 300,000 and 200,000 N takes 0.13 s unchanged and 32.6 s with anchors (w = 16 and w = 12 alike), all of it in the one partition that holds the N suffixes; output identical. The run has no anchor, so each comparison reads to the end of the run. Fix this before anchors can be a default: fall back to the LCP merge for a tie run whose suffixes are far from an anchor, or force anchors inside periodic stretches.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "a98ed3d8",
+      "at": "2026-12-03T14:05:49.571927129Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs, second pass (2026-12-03). Two faults in the prototype were found and fixed: the sort compared byte by byte (mtb200 CPU 213 s to over 600 s), and the search for the next anchor had no limit, so the fallback alone still hung on hg38. Now: `run_from` gives a suffix's run length from a table of runs of 64 or more (binary search); two suffixes with different run lengths are ordered by one byte each at the shorter length; a tie run with a suffix more than `SUFR_TIE_FAR` (4,096) from an anchor returns to the LCP merge; the per-tie preparation is parallel above 65,536 suffixes and stops at the first far suffix. 104 builds over three adversarial inputs (`nasty1..3.fa` in the scratchpad: colliding run lengths, periodic stretches, sequences ending in runs, duplicates) plus the earlier inputs, two densities, two far limits, run lengths on and off, with and without LCP: all identical to the unchanged build. Timing before the parallel preparation (`lcpstats/tieproto.timing7.runs.log`, 32 threads, load 13 to 26): hg38 without `--dna` unchanged 65.8 s, run lengths 78.8 and 96.1 s, fallback 72.9 and 83.7 s, at about equal CPU; mtb200 unchanged 56.3 s, anchors 13.9 to 15.6 s (CPU 235 s); CHM13 unchanged 36.6 s, anchors 31.9 to 37.1 s.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
