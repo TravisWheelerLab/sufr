@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T05:22:18.979402977Z",
   "defer_until": null,
   "created_at": "2026-12-03T03:44:43.297591419Z",
-  "updated_at": "2026-12-03T05:25:38.70575087Z",
+  "updated_at": "2026-12-03T05:44:37.589081032Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -34,6 +34,14 @@
       "commit": "f154a6b",
       "branch": "turn-sort",
       "edited_at": "2026-12-03T05:25:38.7057506Z"
+    },
+    {
+      "id": "6ffab0d0",
+      "at": "2026-12-03T05:44:37.589080122Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Tuned `EscapedKeys` and measured three bucket widths. Changes: one lookup table holds each byte's 2-bit code and its escape bit; the escape mask carries a sentinel at bit 31, so `trailing_zeros` gives 31 for a whole window and the key needs no branch; `partition_of` holds `u32` instead of `usize`, for every scheme. The full test suite passed with escaped keys on at 16 and 22 bits, apart from the two unit tests that pin 16-bit widths.\n\nThree interleaved runs per build at 48 threads on node 1's first 48 physical cores, T 256k, largest first, threshold 4M. All 8 compared builds wrote bytes identical to dev's, and other users stayed under 1% of every run's thread time.\n\n| genome | build | largest partition | wall median | wall range | count | gather | sort |\n|---|---|---|---|---|---|---|---|\n| hg38 | fixed partition count (dev), one run | | 31.44 s | | 0.11 s | 3.69 s | 21.34 s |\n| hg38 | plain keys, 22 bits | 6.6M | 18.08 s | 17.91 to 19.92 s | 0.14 s | 2.98 s | 8.56 s |\n| hg38 | escaped keys, 16 bits | 4.8M | 19.74 s | 19.67 to 20.08 s | 0.20 s | 4.50 s | 8.81 s |\n| hg38 | escaped keys, 18 bits | 3.8M | 20.34 s | 19.75 to 22.38 s | 0.23 s | 4.58 s | 9.41 s |\n| hg38 | escaped keys, 20 bits | 3.1M | 20.42 s | 20.08 to 20.94 s | 0.40 s | 4.63 s | 9.18 s |\n| hs1 | fixed partition count (dev), one run | | 36.47 s | | 0.12 s | 4.03 s | 25.80 s |\n| hs1 | plain keys, 22 bits | 6.4M | 22.47 s | 22.42 to 22.96 s | 0.14 s | 3.87 s | 12.34 s |\n| hs1 | escaped keys, 16 bits | 4.7M | 21.82 s | 21.41 to 22.08 s | 0.20 s | 4.76 s | 10.60 s |\n| hs1 | escaped keys, 18 bits | 3.7M | 22.08 s | 21.89 to 23.39 s | 0.23 s | 4.79 s | 10.93 s |\n| hs1 | escaped keys, 20 bits | 3.0M | 20.70 s | 20.61 to 22.89 s | 0.39 s | 4.81 s | 9.31 s |\n\n- Counting fell from 0.82 s at 22 bits before tuning to 0.20 s at 16 bits, against 0.14 s for plain keys. The histogram's size accounted for most of the earlier cost.\n- Gathering is still 0.9 to 1.6 s slower than with plain keys, at every width. Counting scans the text once and loses 0.06 s to escaped keys. A build gathers in about 12 turns, each scanning the whole text, so the same rolling cost paid 12 times accounts for about 0.7 s. That is an estimate, not a profile.\n- Best builds: hs1 at 20 bits, 1.8 s (8%) faster than plain keys. hg38 at 16 bits, 1.7 s (9%) slower.\n- The sort gain on hg38 is gone in this round: 8.81 s escaped against 8.56 s plain, where the untuned round had 8.75 s against 9.20 s. Single rounds of sort time move by about half a second.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
     }
   ],
   "stamps": {
