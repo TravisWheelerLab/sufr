@@ -3,20 +3,20 @@
   "title": "Does Myers's merge of sorted lists of similar strings fit sufr's tie merge?",
   "body": "`sufr create` is 2 to 4.4 times slower than libsais on sets of near-identical bacterial genomes (mtb200: 58 s against 13.5 s at 32 threads, commit `7b49e67`). A profile of 0.8.0 on mtb200 put 57% of CPU in byte comparison inside the tie merge.\n\nTravis asked whether the method in Myers, \"Merging Sorted Lists of Similar Strings\" (CPM 2023, LIPIcs.CPM.2023.22) fits sufr. Richard Durbin's `merge.c` and `merge.h` in https://github.com/richarddurbin/onebam implement it, and may fix a bug in the paper's pseudocode (not checked yet).\n\nDone when: a note here says what the method takes as input, what it bounds, whether sufr's tie merge can use it, and what to measure first.\n\nBackground: `HANDOFF.md` in `~/notebook/2026/11-28-sufr-analysis` on catalyst has the profile, the benchmark table and the approaches already tried and dropped.",
   "type": "spike",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
   "blocked_by": [],
   "related": [],
   "assignee": "Travis/a4ae5d97",
-  "lease_expires": "2026-12-02T19:38:42.983267901Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T19:18:38.986879755Z",
-  "updated_at": "2026-12-02T19:23:59.482838192Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T09:42:55.004622038Z",
+  "closed_at": "2026-12-03T09:42:55.004622038Z",
+  "close_reason": "Answered in the note: the string heap has the bound sufr's LCP merge already meets (mtb200: 9.67e12 bytes compared against an LCP sum of 1.18e13), so it would not cut the bytes compared.",
+  "resolution": "done",
   "notes": [
     {
       "id": "f454e480",
@@ -32,6 +32,9 @@
       "commit": "8fe6daa",
       "branch": "append-merge"
     },
-    "closed": null
+    "closed": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    }
   }
 }
