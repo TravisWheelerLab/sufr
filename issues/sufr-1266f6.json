@@ -6,7 +6,7 @@
   "status": "open",
   "priority": 3,
   "labels": [],
-  "parent": null,
+  "parent": "sufr-17d6a8",
   "blocked_by": [
     "sufr-409cc8"
   ],
@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-20T00:16:32.519223683Z",
-  "updated_at": "2026-11-20T02:44:14.819790403Z",
+  "updated_at": "2026-12-02T20:20:21.226925406Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
