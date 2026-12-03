@@ -15,7 +15,7 @@
   "lease_expires": "2026-12-02T23:15:39.210948779Z",
   "defer_until": null,
   "created_at": "2026-12-02T20:30:26.397497549Z",
-  "updated_at": "2026-12-03T01:44:22.596742197Z",
+  "updated_at": "2026-12-03T02:22:45.539687526Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -98,6 +98,14 @@
       "at": "2026-12-03T01:44:22.596740967Z",
       "author": "Jack Roddy/1192b73e",
       "text": "Twenty-two-bit buckets, one run per build at 48 threads on node 1's first 48 physical cores. At 22 bits a DNA bucket holds 7 characters (21 bits, 2,097,152 bucket numbers). The order and byte tests passed at 22 bits. Every build wrote bytes identical to dev's, and other users took at most 0.1% of each run's thread time. The phase columns sum the build's own log lines.\n\n| genome | build | time | count | gather | sort | suffixes threaded |\n|---|---|---|---|---|---|---|\n| hg38 | dev, 16 bits | 31.1 s | 0.11 s | 3.69 s | 20.96 s | |\n| hg38 | 20 bits, T 1M, threads above 2M | 22.1 s | 0.30 s | 3.82 s | 11.61 s | 10.4% |\n| hg38 | 22 bits, prototype | 24.6 s | 4.99 s | 3.18 s | 9.31 s | 99.9% |\n| hg38 | 22 bits, T 512k, threads above 4M | 27.2 s | 4.80 s | 4.03 s | 11.27 s | 0.4% |\n| hg38 | 22 bits, T 256k, threads above 4M | 26.0 s | 5.32 s | 4.00 s | 10.32 s | 0.4% |\n| hs1 | dev, 16 bits | 37.4 s | 0.11 s | 4.00 s | 26.46 s | |\n| hs1 | 20 bits, T 1M, threads above 2M | 24.5 s | 0.42 s | 4.22 s | 13.28 s | 12.1% |\n| hs1 | 22 bits, prototype | 27.2 s | 5.14 s | 4.52 s | 11.06 s | 99.9% |\n| hs1 | 22 bits, T 512k, threads above 4M | 30.1 s | 4.92 s | 4.28 s | 14.58 s | 0.5% |\n| hs1 | 22 bits, T 256k, threads above 4M | 31.9 s | 5.04 s | 4.37 s | 15.30 s | 0.5% |\n\nThe 20-bit rows are from the earlier round.\n\n- The count phase takes about 5 s at 22 bits, against 0.3 to 0.4 s at 20 bits and 0.1 s at 16. The count pass keeps one histogram of `usize` per rayon fold, rayon decides how many folds to make, and the reduce adds every fold's 2M counters. Jack proposed a thread-local histogram if the bucket width keeps growing.\n- On sort time alone, 22 bits is the best yet on hg38, at 9.3 to 11.3 s.\n- On hs1, the target-size builds at 22 bits sort in 14.6 and 15.3 s, against 11.1 s for the prototype. A threshold of 4M leaves the satellite buckets with long tie runs on one thread. sufr-c9a45e found those to be hs1's slowest partitions at ordinary sizes.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "27a90b11",
+      "at": "2026-12-03T02:22:45.539686116Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The count pass now keeps one histogram per rayon thread in a `ThreadLocal<RefCell<Vec<usize>>>`, filled with `for_each`. The per-thread histograms are added up in parallel over ranges of buckets once the scan ends. It replaces the `fold` and `reduce`, which made as many copies of the histogram as rayon chose to make. Same machine, node and thread count as the earlier rounds, one run each, every width in one batch. The tests passed, apart from the two unit tests that pin the 16-bit widths. Every build wrote bytes identical to dev's, and other users took at most 0.05% of each run's thread time.\n\n| genome | build | time | count | gather | sort |\n|---|---|---|---|---|---|\n| hg38 | dev, 16 bits | 31.3 s | 0.12 s | 3.71 s | 21.17 s |\n| hg38 | 20 bits, T 1M, threads above 2M | 22.2 s (1.41x) | 0.12 s | 3.88 s | 11.77 s |\n| hg38 | 22 bits, prototype | 19.1 s (1.64x) | 0.17 s | 3.36 s | 9.14 s |\n| hg38 | 22 bits, T 512k, threads above 4M | 21.1 s (1.49x) | 0.17 s | 3.94 s | 10.67 s |\n| hg38 | 22 bits, T 256k, threads above 4M | 19.9 s (1.58x) | 0.17 s | 3.30 s | 9.95 s |\n| hs1 | dev, 16 bits | 37.2 s | 0.12 s | 4.06 s | 26.16 s |\n| hs1 | 20 bits, T 1M, threads above 2M | 23.8 s (1.56x) | 0.12 s | 4.22 s | 13.14 s |\n| hs1 | 22 bits, prototype | 22.2 s (1.68x) | 0.17 s | 4.62 s | 11.13 s |\n| hs1 | 22 bits, T 512k, threads above 4M | 24.6 s (1.51x) | 0.17 s | 4.28 s | 13.86 s |\n| hs1 | 22 bits, T 256k, threads above 4M | 24.3 s (1.53x) | 0.17 s | 4.38 s | 13.44 s |\n\n- Counting at 22 bits fell from about 5 s to 0.17 s.\n- At 22 bits the prototype is the fastest build on both genomes. The target-size design at T 256k trails it by 0.8 s on hg38, within the spread of single runs, and by 2.1 s on hs1, all of it in the sort phase.\n- On hs1 the target-size design loses in the sort: 13.4 s against 11.1 s. With the threshold at 4M, the satellite buckets with long tie runs are sorted on one thread.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
