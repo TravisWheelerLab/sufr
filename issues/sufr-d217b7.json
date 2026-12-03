@@ -8,14 +8,15 @@
   "labels": [],
   "parent": "sufr-3b7426",
   "blocked_by": [
-    "sufr-c9a45e"
+    "sufr-c9a45e",
+    "sufr-5591c6"
   ],
   "related": [],
   "assignee": null,
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.821297085Z",
-  "updated_at": "2026-12-03T03:22:00.505152896Z",
+  "updated_at": "2026-12-03T03:22:00.515001405Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
