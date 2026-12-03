@@ -1,6 +1,6 @@
 {
   "id": "sufr-341a93",
-  "title": "Is a radix sort of the 64-bit keys faster than sort_unstable for a partition's key sort?",
+  "title": "Can radix passes inside a partition split large buckets and sort the keys faster?",
   "body": "`sort_partition` in `libsufr/src/build.rs` zips each partition's keys and suffixes into a `Vec<(u64, W)>` and sorts it with `sort_unstable_by_key`, a comparison sort, before ordering the tie runs. On a partition of n suffixes that costs about n log n comparisons of 64-bit keys.\n\n## Proposal\n\nSort the keys with a radix sort instead, either least significant digit first over the bits a partition's keys do not share, or most significant digit first stopping at the tie runs. Measure the key sort's time alone on real partitions from hg38 and hs1, then the whole build with target-size partitions.\n\n## Open\n\n- The bits all suffixes of one partition share, the bucket's characters, need no digits, which shortens the sort.\n- Whether the key sort is a large enough share of the sort phase to matter. The tie runs' `merge_sort` may dominate on repetitive input.",
   "type": "spike",
   "status": "open",
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.568649624Z",
-  "updated_at": "2026-12-03T03:22:00.568649624Z",
+  "updated_at": "2026-12-03T03:37:41.932359002Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
