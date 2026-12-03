@@ -1,0 +1,30 @@
+{
+  "id": "sufr-999f23",
+  "title": "append is timed on more inputs",
+  "body": "Only random DNA and CHM13 plus chrY and chrM were measured, each a few times. The unmasked CHM13 timings were not repeated after the seed-mask change put the merge comparison behind the `MergeOrder` trait.",
+  "type": "task",
+  "status": "open",
+  "priority": 3,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.718646931Z",
+  "updated_at": "2026-12-03T09:42:54.718646931Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}
