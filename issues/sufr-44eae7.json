@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T12:42:09.635894714Z",
+  "updated_at": "2026-12-03T12:50:25.922340625Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -63,6 +63,14 @@
       "at": "2026-12-03T12:42:09.63589267Z",
       "author": "Travis/a4ae5d97",
       "text": "Stray letters and hg38 without `--dna`, 32 threads, load 15 to 31, anchors one in 128, outputs identical to the unchanged build (`lcpstats/tieproto.timing5.alphabet.log`). mtb200 clean: unchanged 52.3 s, anchors 10.3 s. mtb200 with 60 stray letters of 3 kinds (4-bit keys, 16 characters): 58.8 s, anchors 15.0 s. mtb200 with 96 of 12 kinds (5 bits, 12 characters): 67.3 s, anchors 24.2 s. CHM13 with 60 of 3 kinds: 52.7 s, anchors 47.3 s, against about 24 s clean for both. So anchors do not remove the cost of a widened key. hg38 without `--dna` under anchors had run 34 minutes when checked and was heading for the 40-minute limit; the likely cause is a long run of N with no anchor in it, where each comparison reads to the end of the run. A rule for such runs is needed before anchors can be a default.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "5dfa096c",
+      "at": "2026-12-03T12:50:25.922337828Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs of one character are confirmed quadratic under anchors. hg38 without `--dna`: unchanged build 71.3 s, anchors killed at the 40-minute limit. Reproduced small: 5 Mb of random DNA holding runs of 300,000 and 200,000 N takes 0.13 s unchanged and 32.6 s with anchors (w = 16 and w = 12 alike), all of it in the one partition that holds the N suffixes; output identical. The run has no anchor, so each comparison reads to the end of the run. Fix this before anchors can be a default: fall back to the LCP merge for a tie run whose suffixes are far from an anchor, or force anchors inside periodic stretches.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
