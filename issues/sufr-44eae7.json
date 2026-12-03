@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T11:58:35.471524096Z",
+  "updated_at": "2026-12-03T12:42:09.635894714Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -55,6 +55,14 @@
       "at": "2026-12-03T11:58:35.471522346Z",
       "author": "Travis/a4ae5d97",
       "text": "`--write-lcp` timed on full inputs, 32 threads, load average 15 to 27, SA and LCP identical to the unchanged build in every run (`lcpstats/tieproto.timing4.lcp.log`). mtb200: unchanged 58.5 s; anchors one in 128: 13.5 and 18.6 s. ecoli200: 36.3 s; 22.7 and 20.4 s. CHM13: 44.4 s; 44.3 and 39.9 s. CPU time: mtb200 1,753 to about 290 s, ecoli200 957 to 372 s. The wall times with LCP spread more than the CPU times do (mtb200 13.5 against 18.6 s at the same CPU), as the append work also saw when writing an LCP array. Still uncommitted; still behind `SUFR_TIE` and a process-wide global.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "dc8a40c3",
+      "at": "2026-12-03T12:42:09.63589267Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Stray letters and hg38 without `--dna`, 32 threads, load 15 to 31, anchors one in 128, outputs identical to the unchanged build (`lcpstats/tieproto.timing5.alphabet.log`). mtb200 clean: unchanged 52.3 s, anchors 10.3 s. mtb200 with 60 stray letters of 3 kinds (4-bit keys, 16 characters): 58.8 s, anchors 15.0 s. mtb200 with 96 of 12 kinds (5 bits, 12 characters): 67.3 s, anchors 24.2 s. CHM13 with 60 of 3 kinds: 52.7 s, anchors 47.3 s, against about 24 s clean for both. So anchors do not remove the cost of a widened key. hg38 without `--dna` under anchors had run 34 minutes when checked and was heading for the 40-minute limit; the likely cause is a long run of N with no anchor in it, where each comparison reads to the end of the run. A rule for such runs is needed before anchors can be a default.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
