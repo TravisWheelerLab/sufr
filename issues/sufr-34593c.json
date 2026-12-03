@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.579890225Z",
-  "updated_at": "2026-12-03T03:22:34.208387294Z",
+  "updated_at": "2026-12-03T07:47:51.117478211Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "06ad5f82",
+      "at": "2026-12-03T07:47:51.117477411Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Diagnosed with a temporary `SUFR_LATE` log on the branch `turn-sort`. For each partition it records its sort's start and end within the turn, its size, its longest tie run (from its own LCP array, LCP of at least 21), and its first 8 characters. Each turn then logs its last five partitions to finish and its three slowest. Runs: target-size partitions (22 bits, T 256k, P 4M, largest first) and threaded buckets, one run each on hg38 and hs1 at 48 threads.\n\nhs1, target-size partitions: in almost every turn, one partition from the GGAAT satellite family sets the turn's length. Each turn's sort takes 0.8 to 1.4 s.\n\n| turn | partition | suffixes | sort time | longest tie run | tied |\n|---|---|---|---|---|---|\n| 1 | AATGGAAA | 4,053,570 | 0.74 s (threaded) | 480,559 | 90% |\n| 3 | ATGGAATA | 3,615,883 | 1.18 s | 470,261 | 92% |\n| 3 | ATTCCATA | 2,938,474 | 1.01 s | 421,112 | 90% |\n| 4 | CATTCCAA | 2,194,053 | 0.81 s | 422,029 | 89% |\n| 6 | GAATGGAA | 3,595,825 | 1.15 s | 443,310 | 93% |\n| 7 | GGAATGGA | 2,640,820 | 0.95 s | 468,710 | 93% |\n| 9 | TCCATTCA | 2,911,399 | 1.00 s | 441,387 | 92% |\n| 10 | TGGAATGA | 2,724,022 | 0.93 s | 461,771 | 91% |\n| 11 | TTCCATTA | 3,258,621 | 1.05 s | 431,324 | 87% |\n\nMost of them hold under 4M suffixes, so one thread sorts each. Every other partition on hs1 sorts in at most 0.45 s. On hg38 no partition apart from AAAAAAAA (0.78 s, threaded) and TTTTTTTA (0.43 s, threaded) takes over 0.34 s, and hg38's sort idles 5%.\n\nThreshold check, three interleaved runs each, same builds:\n\n| genome | threshold | partitions threaded | wall median | wall range | sort | idle in sort |\n|---|---|---|---|---|---|---|\n| hs1 | 4M | 3 | 23.17 s | 22.31 to 23.30 s | 12.99 s | 28% |\n| hs1 | 2M | 14 | 22.35 s | 21.28 to 22.38 s | 11.79 s | 24% |\n| hs1 | 1M | 86 | 23.10 s | 22.44 to 23.86 s | 12.53 s | 31% |\n| hg38 | 4M | 2 | 19.08 s | 18.25 to 19.21 s | 9.38 s | 5% |\n| hg38 | 2M | 2 | 18.70 s | 18.63 to 18.99 s | 9.16 s | 6% |\n| hg38 | 1M | 72 | 19.49 s | 19.47 to 21.50 s | 9.83 s | 15% |\n\n- At 2M the satellite partitions get threads, and hs1's sort falls 1.2 s. hg38 is unchanged, since only its two poly-A and poly-T buckets pass 2M.\n- hs1 still idles 24% at 2M. Inside a threaded satellite partition, `merge_sort` splits a tie run of 420,000 to 480,000 suffixes across threads, but its top merges run on one thread (sufr-7746c1).\n- At 1M, 72 to 86 partitions take the threaded path, and both genomes slow down.\n- A size threshold can catch these partitions because they are among the largest. Ordering suffixes inside a tandem repeat from their positions, as sufr-57d0c6 proposes for runs of one character, would generalize to the GGAAT unit, at the cost of finding repeat periods.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
