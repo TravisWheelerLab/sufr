@@ -1,0 +1,28 @@
+{
+  "id": "sufr-d331d2",
+  "title": "Do keys packed as a base-σ number shorten tie runs enough to pay for their cost?",
+  "body": "`Packing` in `libsufr/src/build.rs` packs each character of a key as its rank in `bits_per_char` bits, with `bits_per_char` the bits needed for the number of distinct bytes in the text. A key holds `64 / bits_per_char` characters: 21 for DNA at 3 bits, 12 for protein at 5. `Packing::roll` moves to the next suffix with a shift and an OR, and `Packing::shared_chars` reads the characters two keys share from the leading zeros of their XOR.\n\n## Proposal\n\nPack a key as the base-σ number of its characters' ranks, with σ the number of distinct bytes. The order of keys is unchanged, and more characters fit in 64 bits:\n\n| text | σ | characters per key today | base σ |\n|---|---|---|---|\n| hg38: `$`, `%`, A, C, G, T, N | 7 | 21 | 22 |\n| hs1: `$`, `%`, A, C, G, T | 6 | 21 | 24 |\n| DNA in one record | 5 | 21 | 27 |\n| protein | about 25 | 12 | 13 |\n\nLonger keys leave fewer suffixes with equal keys, so less work for `merge_sort`, which dominates the sort on repetitive DNA. Measure the tie suffixes and the sort phase on hg38 and hs1 against the current packing, and the count and gather scans for the cost below.\n\n## Cost\n\n- Rolling the key becomes: subtract the outgoing rank times σ^(k-1), multiply by σ, add the incoming rank. That is a multiply on every suffix in the count and gather scans.\n- `shared_chars` needs division to find the first differing digit, once per pair of unequal neighbours in a partition.\n- `MaskedKeys` builds keys with `pext`, which needs characters on bit boundaries. Masked builds would keep the current packing.\n\n## Open\n\n- A bucket becomes a range of key values that does not fall on whole characters. Partitions only need contiguous ranges, so the cut and the gather scan work unchanged.\n- The histogram wastes fewer counters, though not many fewer on hg38: the rare symbols `$`, `%` and N still take 3 of every 7 values of each digit, and nearly every suffix starts with A, C, G or T.\n- The gain in characters is largest when the text holds few distinct bytes. hg38's N and the delimiter cost it most of the gain.",
+  "type": "spike",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:37:41.956075354Z",
+  "updated_at": "2026-12-03T03:37:41.956075354Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": null
+  }
+}
