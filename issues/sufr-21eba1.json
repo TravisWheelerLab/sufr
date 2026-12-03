@@ -1,0 +1,28 @@
+{
+  "id": "sufr-21eba1",
+  "title": "Which sample breaks long ties: a difference cover or anchors chosen by content?",
+  "body": "On mtb200 the tie merge compares about as many bytes as the LCP array sums to (1.18e13, mean 13,520 per suffix; memory `mtb200-lcp-sum`, issue `sufr-c49109`). Cutting that needs a rank that stands in for the rest of a suffix after some point. Two ways to choose the points:\n\n**Difference cover, period v.** Any two suffixes have a common offset below v at which both are sampled, so a comparison reads at most v bytes and then compares two ranks. The cap holds on any input. The cost is two reads from the rank array for each comparison, at an offset that depends on the pair, so the ranks cannot be fetched once per suffix. Tie runs on mtb200 are about 200 long, which makes roughly n log2(200), or 6.6e9, comparisons. That estimate is arithmetic, not a measurement. PR 17 read 4.4 times fewer bytes and lost to lookups of about 340 ns each.\n\n**Anchors chosen by content**, as in prefix-free parsing: a position is an anchor when the hash of the w bytes there meets a rule. Two suffixes that agree through their next anchor reach it at the same offset, so each suffix needs one rank, fetched once when it is gathered, and a tie run sorts on integers. Ranks come from naming the phrases between anchors and suffix-sorting the names, which is small when the genomes repeat. The cost is that nothing caps the distance to the next anchor: a stretch with a period shorter than w may hold none.\n\nUnsettled either way: `--write-lcp` needs true LCPs, which neither scheme produces while sorting.\n\nDone when: both are measured offline on mtb200, ecoli200 and CHM13 (comparisons and rank reads for the cover; anchors, distinct phrases, distance to the next anchor and bytes compared for the anchors), and Travis has picked one to prototype.",
+  "type": "decision",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:43:10.326919958Z",
+  "updated_at": "2026-12-03T09:43:10.326919958Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}
