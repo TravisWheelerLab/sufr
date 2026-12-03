@@ -16,11 +16,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.821297085Z",
-  "updated_at": "2026-12-03T03:22:00.515001405Z",
+  "updated_at": "2026-12-03T04:40:17.351818187Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "6adcc704",
+      "at": "2026-12-03T04:40:17.351817137Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The 24-bit round, three interleaved runs per build at 48 threads on node 1's first 48 physical cores. Every build uses largest-first order, a threshold of 4M, and the per-thread histograms with 32-bit counters from sufr-5591c6. The 24-bit builds wrote bytes identical to dev's, and other users took no measurable share of any run's cores. Before timing, the tests passed at 24 bits apart from the two unit tests that pin 16-bit widths.\n\n| genome | build | partitions | wall median | wall range | count | gather | sort | peak memory |\n|---|---|---|---|---|---|---|---|---|\n| hg38 | fixed partition count (dev), one run | 1,011 | 31.16 s | | 0.11 s | 3.72 s | 21.18 s | 10.7 GiB |\n| hg38 | 22 bits, T 256k | 11,739 | 18.89 s | 18.86 to 19.60 s | 0.15 s | 3.01 s | 9.39 s | 7.4 GiB |\n| hg38 | 24 bits, T 128k | 27,400 | 20.62 s | 20.59 to 20.64 s | 0.36 s | 3.88 s | 10.18 s | 7.1 GiB |\n| hg38 | 24 bits, T 64k | 43,121 | 18.36 s | 18.01 to 20.57 s | 0.37 s | 3.35 s | 8.39 s | 7.2 GiB |\n| hs1 | fixed partition count (dev), one run | 979 | 36.52 s | | 0.12 s | 4.05 s | 25.61 s | 10.4 GiB |\n| hs1 | 22 bits, T 256k | 11,293 | 22.16 s | 21.94 to 22.42 s | 0.15 s | 3.90 s | 12.06 s | 7.4 GiB |\n| hs1 | 24 bits, T 128k | 27,349 | 22.85 s | 22.79 to 23.38 s | 0.33 s | 4.12 s | 12.27 s | 7.0 GiB |\n| hs1 | 24 bits, T 64k | 42,275 | 22.95 s | 22.49 to 23.02 s | 0.32 s | 4.30 s | 12.18 s | 7.0 GiB |\n\n- 24 bits does not pay. On hs1 both 24-bit builds are 0.7 to 0.8 s slower than 22 bits at T 256k. On hg38, T 64k is 0.5 s faster at the median with a range that covers the 22-bit build, and T 128k is 1.7 s slower in all three runs.\n- At 24 bits, counting takes about 0.2 s more than at 22 bits, and gathering 0.2 to 0.9 s more.\n- With the earlier rounds, T from 64k to 256k makes no consistent difference. Partitions smaller than a 22-bit bucket of about 190k suffixes do not shorten the sort.\n- Peak memory is 7.0 to 7.4 GiB for every new build against 10.4 to 10.7 GiB for dev. Nobody has looked at why.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
