@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T09:05:32.672470313Z",
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.568649624Z",
-  "updated_at": "2026-12-03T09:08:49.428453174Z",
+  "updated_at": "2026-12-03T09:25:04.678635691Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -31,6 +31,14 @@
       "at": "2026-12-03T09:08:49.428448494Z",
       "author": "Jack Roddy/c6af7f55",
       "text": "The radix split was built beside the sampled split on sufr-6a0e9a, behind `SUFR_SPLIT_RADIX=1`. `radix_bounds` takes 8-bit digits from the highest bit in which the partition's keys differ. It packs neighbouring digits into pieces of up to the split size, and it recurses into any digit holding more. The pieces then go through the same scatter and queue as the sampled split. It wrote dev's bytes and was the slowest build of the round: 21.45 s on hg38 and 21.76 s on hs1, against 18.60 s and 20.25 s for target-size partitions. Its split took 1.0 to 1.5 s of the sort, about twice the sampled split's, because each recursion copies the keys of a digit. The table is in the round 1 note on sufr-6a0e9a. The split half of this issue is answered: a split after a threaded key sort, now on sufr-6a0e9a, needs neither a sample nor digits. The radix key sort half is still open.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "c8091151",
+      "at": "2026-12-03T09:25:04.678634981Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "The radix key sort, measured. `radix_sort` in `turn-sort`, behind `SUFR_RADIX_SORT=N`, replaces `sort_unstable_by_key` in `sort_partition` for partitions over N suffixes. It is a least-significant-digit sort with 11-bit digits over the bits in which the partition's keys differ. All histograms come from one read of the keys, and a digit with one value is skipped. With N 4,096 it wrote dev's bytes and was no faster, over three interleaved runs at 48 threads with target-size partitions (22 bits, T 256k, P 2M, largest first, `SUFR_PAR_MERGE=65536`):\n\n| genome | build | wall median | sort |\n|---|---|---|---|\n| hg38 | comparison sort | 18.90 s | 9.12 s |\n| hg38 | radix sort | 18.94 s | 9.26 s |\n| hs1 | comparison sort | 20.18 s | 10.17 s |\n| hs1 | radix sort | 20.60 s | 10.54 s |\n\nAt 256k suffixes the comparison sort works in cache, and each radix pass scatters 16-byte pairs across a second buffer of 4 MB. The key sort was also the smaller part of the sort phase, as the issue body expected.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
