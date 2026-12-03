@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-03T10:07:14.329039274Z",
   "defer_until": null,
   "created_at": "2026-12-03T09:43:10.326919958Z",
-  "updated_at": "2026-12-03T09:52:14.329039274Z",
+  "updated_at": "2026-12-03T09:57:25.550894457Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "3851f21e",
+      "at": "2026-12-03T09:57:25.550892633Z",
+      "author": "Travis/a4ae5d97",
+      "text": "## Offline measurement, 2026-12-03\n\nProgram `lcpstats/tiestats.cpp` in `~/notebook/2026/11-28-sufr-analysis` on catalyst, outputs `*.tiestats.txt` beside it. It builds the text as sufr does, takes the suffix array and LCPs from libsais, and counts what each scheme would do. Nothing here ran inside sufr.\n\n**Difference cover.** Rank comparisons are the steps of a merge sort of each 21-character tie run, started from text order, in which both heads agree for at least v characters. Each comparison reads two ranks.\n\n| Input | v | Rank comparisons | Rank reads | Sample entries | Bytes compared |\n|---|---|---|---|---|---|\n| mtb200 | 256 | 4.47e9 | 8.9e9 | 6.8e7 | 2.2e11 |\n| mtb200 | 1,024 | 3.87e9 | 7.7e9 | 3.4e7 | 8.4e11 |\n| ecoli200 | 256 | 2.30e9 | 4.6e9 | 7.9e7 | not counted |\n| CHM13 | 256 | 6.5e8 | 1.3e9 | 2.4e8 | not counted |\n\n**Anchors by content**, w = 16, one position in 64. Each suffix reads one rank.\n\n| Input | Anchors | Distinct phrases | Dictionary | Longest phrase | Bytes compared | Suffixes decided by rank |\n|---|---|---|---|---|---|---|\n| mtb200 | 1.36e7 | 2.5e5 (1.9%) | 25 MB | 895 | 6.8e10 | 98% |\n| ecoli200 | 1.57e7 | 1.9e6 (12%) | 201 MB | 1,028 | 7.2e10 | 88% |\n| CHM13 | 4.82e7 | 4.2e7 (88%) | 3.6 GB | 6,728 | 7.4e10 | 13% |\n\nFor scale, the 0.8.0 profile of mtb200 counted 9.67e12 bytes read, 2.70e9 calls to `find_lcp` and 8.43e9 LCP-cache probes.\n\nOn mtb200 the anchors need 8.7e8 rank reads against 8.9e9 for the cover at v = 256, and compare a third of the bytes. The stretch with no anchor, which was the worry, is at most 6,728 bytes on CHM13 at one in 64, and 50,310 at one in 256. The cover's rank reads number about as many as today's cache probes, which took 14.7% of CPU in the profile, so I expect the cover to leave a cost of that order behind. That is a guess from one profile.\n\nNot measured: the cost of naming the phrases and sorting the name sequence (4.8e7 names and 4.2e7 distinct phrases on CHM13), and what either scheme does to `--write-lcp`.",
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "8fe6daa",
