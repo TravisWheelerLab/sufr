@@ -1,0 +1,30 @@
+{
+  "id": "sufr-c14f64",
+  "title": "changed_tail is slow for a text that ends in a long run of repeated sequences",
+  "body": "`changed_tail` in `libsufr/src/append.rs` compares backwards from every delimiter.",
+  "type": "task",
+  "status": "open",
+  "priority": 3,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.653123499Z",
+  "updated_at": "2026-12-03T09:42:54.653123499Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}
