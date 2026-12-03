@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T09:05:32.672470313Z",
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.568649624Z",
-  "updated_at": "2026-12-03T08:50:32.672470313Z",
+  "updated_at": "2026-12-03T09:08:49.428453174Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -23,6 +23,14 @@
       "at": "2026-12-03T08:27:21.487588561Z",
       "author": "Jack Roddy/1192b73e",
       "text": "The radix split of large buckets is now the more urgent half of this issue. hs1's turns are set by GGAAT satellite partitions of 2 to 4M suffixes, each sorted by one thread in about 1 s (sufr-34593c). Radix passes on the bits after the bucket would divide such a partition into pieces of one or a few tie runs, each sorted by one thread, with no sample. Compare against the pivot split in sufr-6a0e9a on those partitions.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "60c2bf83",
+      "at": "2026-12-03T09:08:49.428448494Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "The radix split was built beside the sampled split on sufr-6a0e9a, behind `SUFR_SPLIT_RADIX=1`. `radix_bounds` takes 8-bit digits from the highest bit in which the partition's keys differ. It packs neighbouring digits into pieces of up to the split size, and it recurses into any digit holding more. The pieces then go through the same scatter and queue as the sampled split. It wrote dev's bytes and was the slowest build of the round: 21.45 s on hg38 and 21.76 s on hs1, against 18.60 s and 20.25 s for target-size partitions. Its split took 1.0 to 1.5 s of the sort, about twice the sampled split's, because each recursion copies the keys of a digit. The table is in the round 1 note on sufr-6a0e9a. The split half of this issue is answered: a split after a threaded key sort, now on sufr-6a0e9a, needs neither a sample nor digits. The radix key sort half is still open.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
