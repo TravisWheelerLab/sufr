@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T09:05:32.661305908Z",
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.545815738Z",
-  "updated_at": "2026-12-03T08:50:32.661305908Z",
+  "updated_at": "2026-12-03T09:08:49.415769502Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -26,6 +26,14 @@
       "commit": "f154a6b",
       "branch": "turn-sort",
       "edited_at": "2026-12-03T08:27:21.424704179Z"
+    },
+    {
+      "id": "3701fada",
+      "at": "2026-12-03T09:08:49.415768622Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Round 1: the sampled split, built and measured. `split_partition` in `turn-sort` cuts each gathered partition over `SUFR_SPLIT` suffixes into pieces at the quantiles of a sample of its keys, 32 samples per piece. One counting sort then puts the suffixes and keys in piece order. Each piece is a separate item in the largest-first queue, and one thread sorts it. Where two pieces of a partition meet, the LCP comes from `unequal_lcp` on the last key of one and the first key of the next, as it does between runs inside a partition. The oracle tests passed with pieces of 3 and 5 suffixes. They failed when the seam LCPs were left unwritten, so they reach this code. The patch is `split-sampled.patch` beside the handoff.\n\nThree interleaved runs per build at 48 threads on node 1. The settings were 22 bits, T 256k, P 2M, largest first and `SUFR_PAR_MERGE=65536`, with `SUFR_SPLIT=262144` for the split builds. Every build wrote bytes identical to dev's, and other users took under 0.3% of every run.\n\n| genome | build | wall median | wall range | gather | sort | split, part of sort |\n|---|---|---|---|---|---|---|\n| hg38 | target-size | 18.60 s | 18.54 to 18.63 s | 2.97 s | 8.90 s | |\n| hg38 | sampled split | 19.99 s | 19.19 to 20.34 s | 3.01 s | 9.98 s | 0.63 s |\n| hg38 | radix split | 21.45 s | 19.74 to 21.74 s | 3.00 s | 11.36 s | 1.01 s |\n| hg38 | threaded buckets | 20.31 s | 19.03 to 20.38 s | 3.21 s | 10.07 s | |\n| hs1 | target-size | 20.25 s | 19.89 to 20.35 s | 3.19 s | 10.16 s | |\n| hs1 | sampled split | 20.95 s | 20.77 to 21.22 s | 3.50 s | 9.68 s | 0.84 s |\n| hs1 | radix split | 21.76 s | 21.40 to 21.97 s | 3.48 s | 10.37 s | 1.49 s |\n| hs1 | threaded buckets | 19.48 s | 19.38 to 19.83 s | 3.21 s | 9.55 s | |\n\nDev took 31.30 s on hg38 and 36.50 s on hs1.\n\n- The split runs before any sort in its turn, and every thread waits for it. One thread splits each partition, so a turn waits for its largest partition's split, about 0.05 to 0.2 s.\n- On hs1 the pieces sorted in 8.8 s once the split is taken out, against 10.2 s for the target-size build. The split cost most of that gain back.\n- On hg38 the split builds lost about 1 s in the sort.\n- The sample and scatter repeat work that the partition's key sort does anyway. The next build sorts a large partition's keys with all threads first, then cuts the sorted keys at key changes into pieces. That needs no sample and no scatter.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
     }
   ],
   "stamps": {
