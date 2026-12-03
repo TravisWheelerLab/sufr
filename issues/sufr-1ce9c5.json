@@ -1,0 +1,134 @@
+{
+  "id": "sufr-1ce9c5",
+  "title": "Should each turn be sorted as one unit, with no partitions?",
+  "body": "Three layers split a build today, all in `libsufr/src/build.rs`:\n\n- A bucket is the first 16 bits of a suffix's key. `cut_partitions` cuts partitions of about equal size along bucket edges.\n- A partition is a run of buckets and the unit one thread sorts in `sort_partition`. The default is 1,024 partitions, set by `-n`.\n- A turn is a run of partitions whose suffixes fit in the memory budget. `turns` cuts them, and each turn gathers its suffixes in one scan of the text.\n\nInside a turn, one thread sorts each partition, apart from the nested `rayon::join` in `merge_sort` for tie runs over 8,192 suffixes. A turn ends when its largest partition ends.\n\n## Options\n\n### Keep partitions and balance them\n\nCut finer partitions (sufr-d217b7), and send partitions over some size down a second path that sorts in parallel inside the partition. Cost: two sort paths, and a size threshold to tune.\n\n### Sort each turn as one unit\n\nPartitions go away. A turn is a contiguous range of keys, sized by the memory budget. The gather scan writes the turn's suffixes and keys into one array. The sort runs over the whole turn: a parallel sort by key, then the tie runs in parallel, with large runs split further by `merge_sort` and a parallel merge (sufr-7746c1). The turn is written in one piece, and the LCP across turns is computed the way the LCP across partitions is today.\n\n- Buckets keep their job of cutting turns, and the memory budget sets the turn size.\n- Threads share work at the grain of the sort, so no thread waits on a large partition. The largest tie run that cannot be split bounds the wait at a turn's end, and sufr-7746c1 and sufr-57d0c6 shrink that run.\n- `-n`, `with_num_partitions`, `partition_of`, the per-chunk `counting_sort` and the mutexes in the gather scan are removed.\n\nCost: one large sort per turn in place of many small ones, and nobody has measured how a sort over a whole turn uses the cache. A turn's output is written when the whole turn is sorted, not partition by partition. Partitions and `-n` are Ken Youens-Clark's design from `beaf3f7`, so this option undoes a person's decision.\n\n## Lean\n\nSort each turn as one unit. It keeps the fine cut, the memory bound and the threading with one layer fewer, and a pathological bucket needs no second sort path. The measurement in sufr-c9a45e decides whether the wait is large enough to justify the change.\n\nThe `.sufr` bytes do not change under either option, since the order of the suffixes and their LCPs stay the same.",
+  "type": "decision",
+  "status": "closed",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [
+    "sufr-c9a45e"
+  ],
+  "related": [],
+  "assignee": "Jack Roddy/1192b73e",
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:30:26.397497549Z",
+  "updated_at": "2026-12-03T05:15:19.763209982Z",
+  "closed_at": "2026-12-03T03:22:22.007282432Z",
+  "close_reason": "Answered no. Sorting a turn's suffixes as one list with all 48 threads lost to sorting about 48 even partitions with one thread each, by 1.69x on hg38 and 1.53x on hs1; see the last notes. The choice between threaded buckets and target-size partitions moved to sufr-a59f39, and these notes hold every measurement it cites.",
+  "resolution": "done",
+  "notes": [
+    {
+      "id": "47fb0b80",
+      "at": "2026-12-02T23:00:39.222297245Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Jack approved removing partitions and `-n`, which are Ken Youens-Clark's design from `beaf3f7`. He asked for a prototype on a branch, measured only on a local machine at 4 threads until there is a reason to go further.",
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    {
+      "id": "cc181263",
+      "at": "2026-12-02T23:16:01.906329922Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Prototype on the local branch `turn-sort`, not committed. It changes less than the issue's second option describes, and reaches the same property: threads share work inside a turn instead of one thread per partition.\n\n- `sort_partition` sorts by key with `par_sort_unstable_by_key` once a partition holds more than `PAR_GRAIN_SIZE` (8,192) suffixes, and keeps the sequential code below that.\n- A new `order_runs` splits the tie-run loop with `rayon::join` at a change of key near the middle, so no run is split, and sets the LCP at the seam from the keys. One run over the whole slice still goes to `order_ties` and its nested `merge_sort`.\n- With `-n` above the bucket count, `cut_partitions` gives each nonempty bucket its own partition. That is what removing partitions would hard-code, so the measurements below use `-n 100000000` through a wrapper script and the removal is not written yet.\n- `oracle.rs` gains an inline case of two runs of A (12,000 and 9,000) that puts about 21,000 suffixes in one bucket. It is the first case that reaches the split. Adding 1 to the seam LCP makes it fail.\n\nMeasured on an AMD Ryzen 7 9800X3D at 4 threads:\n\n| build | hg38, two runs | hg38 bytes |\n|---|---|---|\n| dev `f154a6b` | 68.4 s, 69.1 s | |\n| threads inside partitions, default `-n` | 70.6 s, 69.9 s | identical to dev |\n| threads inside, one bucket per partition | 69.7 s, 68.7 s | identical to dev |\n\nOn the benchmark suite's 10 MiB fixtures, the one-bucket build is within 3% of dev on long-n, long-repeats, protein and mask-protein. It is 5 to 7% slower on the three mask-dna rows and up to 12% slower on normal. Those builds take 0.1 to 0.2 s, and sequential code for small partitions did not change the result.\n\nAt 4 threads the turn-end wait was 3% of an hg38 build (sufr-c9a45e), so 4 threads cannot show the gain this targets. The prototype costs about nothing on hg38 at 4 threads and a few percent on small inputs.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "931c5493",
+      "at": "2026-12-02T23:36:50.799771233Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The same prototype against dev at 8 and 16 threads, on the same AMD Ryzen 7 9800X3D. The machine has 8 physical cores, so 16 threads uses both hyperthreads of each core. Each row is the median of three runs, with the builds interleaved. The output bytes are identical to dev on both genomes at both thread counts.\n\n| input | threads | dev | prototype | speedup |\n|---|---|---|---|---|\n| hg38 | 4 | 68.7 s | 69.2 s | 0.99x |\n| hg38 | 8 | 44.9 s | 42.8 s | 1.05x |\n| hg38 | 16 | 42.1 s | 38.1 s | 1.10x |\n| hs1 | 8 | 44.5 s | 42.7 s | 1.04x |\n| hs1 | 16 | 40.9 s | 37.1 s | 1.10x |\n\nThe 4-thread hg38 row is the mean of two runs, from the earlier note. Peak memory stayed within 4% of dev at every count.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "7e79864b",
+      "at": "2026-12-02T23:41:08.329218681Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "One run at 48 threads on one socket of the two-socket Intel Xeon Platinum 8568Y+, pinned to node 1's physical cores with memory on node 1, as in sufr-c9a45e. Jack sanctioned exactly one run on one genome, so there are no repeats and no fresh dev run. The build is the prototype from the earlier note, with `-n 100000000`, on hs1.\n\n| build | wall time | peak memory |\n|---|---|---|\n| dev `f154a6b` with the probe, from sufr-c9a45e | 37.75 s | 10.4 GiB |\n| prototype | 24.63 s | 10.7 GiB |\n\nThat is 1.53x. The dev figure comes from a build with the probe, which cost about 2% on a local hg38 build, and from a run earlier the same day. Other users' processes took 0.33% of the prototype's thread time on its cores or their siblings, all from a long-running VM.\n\nsufr-c9a45e put the ceiling for hs1 at 48 threads at about 2.0x of the time from the count onward. The prototype reaches 1.53x of the whole wall time, so the idea holds at high thread counts.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "cc7f7b76",
+      "at": "2026-12-03T00:40:52.503033807Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Jack set the direction for the final design. `-n` is not a parameter. The build picks a target partition size in suffixes and cuts buckets into partitions of about that size, and one thread sorts each partition on its own. A bucket much larger than the target is a special case, sorted with threads inside it by the prototype's parallel key sort and `order_runs`. His expectation, not yet measured, is that many independent single-threaded sorts beat one multi-threaded sort of the same suffixes.\n\nThe next experiment compares three builds on hg38 and hs1, five interleaved runs each, on the shared two-socket machine once it is free:\n\n| build | partitions | sorting |\n|---|---|---|\n| dev | about 1,024 | one thread each |\n| prototype | one per bucket | threads inside every partition over 8,192 suffixes |\n| target size T | buckets cut to about T suffixes | one thread each, threads inside only for buckets much larger than T |\n\nT comes from an environment variable on the experiment branch only, so that several values can be tried without rebuilding.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "5f16a024",
+      "at": "2026-12-03T00:43:40.053133266Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The target-size variant is written on the local branch `turn-sort`, still uncommitted, and builds with its tests. Two environment variables, read once in `SuffixArrayBuilder::build` and marked with a `TODO` as experiment-only, select the three builds of the planned comparison from one binary:\n\n- `SUFR_TARGET=T` cuts with a new `cut_to_target`: buckets packed greedily into partitions of at most T suffixes, with a bucket over T as a partition by itself. Unlike `cut_partitions`, it does not carry an oversized bucket's excess over to the partitions after it. Unset, the build uses `cut_partitions` and `-n`.\n- `SUFR_PAR=P` is the partition size above which `sort_partition` runs threads inside a partition, with the parallel key sort and `order_runs`. At or below P, the partition is sorted on one thread through a new `order_each_run`, which is the old run loop. Unset, P is 8,192.\n\n| build | settings |\n|---|---|\n| dev's behaviour | default `-n`, `SUFR_PAR` above any partition size |\n| prototype | `-n 100000000`, `SUFR_PAR` unset |\n| target size T | `SUFR_TARGET=T`, `SUFR_PAR` a multiple of T |\n\nThe test suite has not run on this code, since Jack allowed only builds on the local machine. Before any timing, the suite should run unset and under `SUFR_TARGET` and `SUFR_PAR` set small enough that `oracle.rs` reaches both cuts and both sort paths. The output bytes on hg38 should match dev's under each setting.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "5cca7d26",
+      "at": "2026-12-03T01:00:49.30005659Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The three-way comparison, one run per build, at 32 threads on the first 32 physical cores of node 1 of the two-socket Intel Xeon Platinum 8568Y+, with memory on node 1. Jack chose single runs, with repeats only where noise is suspected. Before timing, the test suite passed with the variables unset and under `SUFR_TARGET=7 SUFR_PAR=20`, `SUFR_TARGET=1000 SUFR_PAR=1000000000` and `SUFR_PAR=0`. Every build below wrote bytes identical to dev's.\n\n| build | settings | hg38 | hs1 |\n|---|---|---|---|\n| dev `f154a6b` | | 34.7 s | 38.9 s |\n| dev's behaviour, new binary | `SUFR_PAR=10^12` | 33.6 s | 39.2 s |\n| prototype | `-n 100000000` | 27.7 s (1.25x) | 28.6 s (1.36x) |\n| target size 1M | `SUFR_TARGET=1000000 SUFR_PAR=2000000` | 26.1 s (1.33x) | 29.3 s (1.33x) |\n| target size 256k | `SUFR_TARGET=262144 SUFR_PAR=524288` | 27.6 s (1.26x) | 29.8 s (1.30x) |\n| target size 64k | `SUFR_TARGET=65536 SUFR_PAR=131072` | 26.6 s (1.30x) | 28.5 s (1.36x) |\n\nTimes are wall clock, and the speedups are against dev. Other users' processes took under 0.1% of each run's thread time on its cores and their siblings, except hs1 at 64k, where a VM took 1.8%.\n\n- The new binary with threads inside switched off matches dev to within 3%, so the variant's code adds no cost of its own.\n- The prototype and the target-size design at all three sizes beat dev by 1.25x to 1.36x and land within 2 s of each other on each genome. The order among them is not consistent: 256k is slowest on both genomes, 1M is fastest on hg38, and 64k is fastest on hs1. Single runs cannot separate them.\n- The target-size design matches the prototype while sorting every partition up to 2T on one thread, with threads inside only the buckets over 2T.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "1396091c",
+      "at": "2026-12-03T01:13:25.354510393Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The same six builds at 48 threads, one run each, on node 1's first 48 physical cores. Every build wrote bytes identical to dev's, and other users took under 0.1% of each run's thread time on its cores and their siblings.\n\n| build | hg38 | hs1 |\n|---|---|---|\n| dev `f154a6b` | 30.4 s | 36.3 s |\n| dev's behaviour, new binary | 31.2 s | 36.7 s |\n| prototype | 22.8 s (1.33x) | 24.4 s (1.49x) |\n| target size 1M, threads above 2M | 22.5 s (1.35x) | 25.2 s (1.44x) |\n| target size 256k, threads above 512k | 24.1 s (1.26x) | 25.6 s (1.41x) |\n| target size 64k, threads above 128k | 22.5 s (1.35x) | 24.6 s (1.47x) |\n\n- The designs still land within about 1.5 s of each other, apart from 256k. The fresh dev run confirms the 1.5x on hs1 from the single run before.\n- 256k is the slowest of the four on both genomes at both 32 and 48 threads. Nobody has looked at why.\n- These runs do not test one thread per partition. Nearly every DNA suffix sits in one of the 1,024 buckets of plain ACGT 5-mers, which hold about 3M suffixes each on hg38: the median partition in sufr-c9a45e was 3.19M and was nearly always one bucket. At every T tried, `cut_to_target` therefore makes most partitions a single bucket over 2T, and those get threads inside. All three target-size runs behave mostly like the prototype. Testing the design as Jack described it needs partitions cut finer than one 16-bit bucket, the question in sufr-d217b7.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T01:13:41.487223757Z"
+    },
+    {
+      "id": "4bf7737e",
+      "at": "2026-12-03T01:28:36.133861086Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Twenty-bit buckets, one run per build at 48 threads on node 1's first 48 physical cores. A third temporary variable, `SUFR_BUCKET_BITS`, sets the bucket width in `Packing::from_occupancy`, and a log line after the cut counts the partitions over the threshold and the suffixes they hold. Since the threading choice depends only on a partition's size, the counts are exact. At 20 bits a DNA bucket holds 6 characters, since 20 / 3 rounds down to 6. At the time, `cargo test` stopped at the two unit tests that pin 16-bit widths (`test_widths` and `test_key_at`), so `oracle.rs` and the CLI tests did not run. A later run with `--no-fail-fast` at 20, 22 and 24 bits, with and without largest first, passed every other test. The output bytes on hg38 and hs1 matched dev's in every timed run. Every build below wrote bytes identical to dev's, and other users took at most 0.1% of each run's thread time.\n\n| genome | build | time | partitions | over the threshold | suffixes there | largest |\n|---|---|---|---|---|---|---|\n| hg38 | dev | 31.0 s | | | | |\n| hg38 | T 4M, threads above 8M | 25.2 s (1.23x) | 888 | 2 | 0.67% | 10.3M |\n| hg38 | T 1M, threads above 2M | 22.1 s (1.40x) | 3,279 | 112 | 10.43% | 10.3M |\n| hg38 | T 256k, threads above 512k | 22.7 s (1.37x) | 4,429 | 2,631 | 91.00% | 10.3M |\n| hs1 | dev | 37.5 s | | | | |\n| hs1 | T 4M, threads above 8M | 30.0 s (1.25x) | 912 | 2 | 0.64% | 10.0M |\n| hs1 | T 1M, threads above 2M | 24.5 s (1.53x) | 3,047 | 129 | 12.13% | 10.0M |\n| hs1 | T 256k, threads above 512k | 23.4 s (1.60x) | 3,786 | 2,633 | 90.83% | 10.0M |\n\n- At T 1M, about 88% of suffixes are sorted one thread per partition and the rest with threads inside, and the build matches or beats the 16-bit prototype from the 48-thread round (22.8 s and 24.4 s).\n- At T 4M almost every suffix is sorted one thread per partition, but a turn of about 267M suffixes then holds only about 67 partitions for 48 threads. That is the turn-end wait of dev in smaller form, and it gains only 1.23x to 1.25x.\n- At T 256k most 6-mer buckets exceed 512k, so 91% of suffixes take the threaded path. That run is close to the prototype, not to the design under test.\n- The threshold has so far been tied to 2T. Separating them, a small T with a high threshold, would test small single-threaded partitions with threads only inside the largest buckets.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T05:15:19.740835513Z"
+    },
+    {
+      "id": "70f9e973",
+      "at": "2026-12-03T01:44:22.596740967Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Twenty-two-bit buckets, one run per build at 48 threads on node 1's first 48 physical cores. At 22 bits a DNA bucket holds 7 characters (21 bits, 2,097,152 bucket numbers). At the time, `cargo test` stopped at the two unit tests that pin 16-bit widths (`test_widths` and `test_key_at`), so `oracle.rs` and the CLI tests did not run. A later run with `--no-fail-fast` at 20, 22 and 24 bits, with and without largest first, passed every other test. The output bytes on hg38 and hs1 matched dev's in every timed run. Every build wrote bytes identical to dev's, and other users took at most 0.1% of each run's thread time. The phase columns sum the build's own log lines.\n\n| genome | build | time | count | gather | sort | suffixes threaded |\n|---|---|---|---|---|---|---|\n| hg38 | dev, 16 bits | 31.1 s | 0.11 s | 3.69 s | 20.96 s | |\n| hg38 | 20 bits, T 1M, threads above 2M | 22.1 s | 0.30 s | 3.82 s | 11.61 s | 10.4% |\n| hg38 | 22 bits, prototype | 24.6 s | 4.99 s | 3.18 s | 9.31 s | 99.9% |\n| hg38 | 22 bits, T 512k, threads above 4M | 27.2 s | 4.80 s | 4.03 s | 11.27 s | 0.4% |\n| hg38 | 22 bits, T 256k, threads above 4M | 26.0 s | 5.32 s | 4.00 s | 10.32 s | 0.4% |\n| hs1 | dev, 16 bits | 37.4 s | 0.11 s | 4.00 s | 26.46 s | |\n| hs1 | 20 bits, T 1M, threads above 2M | 24.5 s | 0.42 s | 4.22 s | 13.28 s | 12.1% |\n| hs1 | 22 bits, prototype | 27.2 s | 5.14 s | 4.52 s | 11.06 s | 99.9% |\n| hs1 | 22 bits, T 512k, threads above 4M | 30.1 s | 4.92 s | 4.28 s | 14.58 s | 0.5% |\n| hs1 | 22 bits, T 256k, threads above 4M | 31.9 s | 5.04 s | 4.37 s | 15.30 s | 0.5% |\n\nThe 20-bit rows are from the earlier round.\n\n- The count phase takes about 5 s at 22 bits, against 0.3 to 0.4 s at 20 bits and 0.1 s at 16. The count pass keeps one histogram of `usize` per rayon fold, rayon decides how many folds to make, and the reduce adds every fold's 2M counters. Jack proposed a thread-local histogram if the bucket width keeps growing.\n- On sort time alone, 22 bits is the best yet on hg38, at 9.3 to 11.3 s.\n- On hs1, the target-size builds at 22 bits sort in 14.6 and 15.3 s, against 11.1 s for the prototype. A threshold of 4M leaves the satellite buckets with long tie runs on one thread. sufr-c9a45e found those to be hs1's slowest partitions at ordinary sizes.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T05:15:19.752273041Z"
+    },
+    {
+      "id": "27a90b11",
+      "at": "2026-12-03T02:22:45.539686116Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The count pass now keeps one histogram per rayon thread in a `ThreadLocal<RefCell<Vec<usize>>>`, filled with `for_each`. The per-thread histograms are added up in parallel over ranges of buckets once the scan ends. It replaces the `fold` and `reduce`, which made as many copies of the histogram as rayon chose to make. Same machine, node and thread count as the earlier rounds, one run each, every width in one batch. At the time, `cargo test` stopped at the two unit tests that pin 16-bit widths (`test_widths` and `test_key_at`), so `oracle.rs` and the CLI tests did not run. A later run with `--no-fail-fast` at 20, 22 and 24 bits, with and without largest first, passed every other test. The output bytes on hg38 and hs1 matched dev's in every timed run. Every build wrote bytes identical to dev's, and other users took at most 0.05% of each run's thread time.\n\n| genome | build | time | count | gather | sort |\n|---|---|---|---|---|---|\n| hg38 | dev, 16 bits | 31.3 s | 0.12 s | 3.71 s | 21.17 s |\n| hg38 | 20 bits, T 1M, threads above 2M | 22.2 s (1.41x) | 0.12 s | 3.88 s | 11.77 s |\n| hg38 | 22 bits, prototype | 19.1 s (1.64x) | 0.17 s | 3.36 s | 9.14 s |\n| hg38 | 22 bits, T 512k, threads above 4M | 21.1 s (1.49x) | 0.17 s | 3.94 s | 10.67 s |\n| hg38 | 22 bits, T 256k, threads above 4M | 19.9 s (1.58x) | 0.17 s | 3.30 s | 9.95 s |\n| hs1 | dev, 16 bits | 37.2 s | 0.12 s | 4.06 s | 26.16 s |\n| hs1 | 20 bits, T 1M, threads above 2M | 23.8 s (1.56x) | 0.12 s | 4.22 s | 13.14 s |\n| hs1 | 22 bits, prototype | 22.2 s (1.68x) | 0.17 s | 4.62 s | 11.13 s |\n| hs1 | 22 bits, T 512k, threads above 4M | 24.6 s (1.51x) | 0.17 s | 4.28 s | 13.86 s |\n| hs1 | 22 bits, T 256k, threads above 4M | 24.3 s (1.53x) | 0.17 s | 4.38 s | 13.44 s |\n\n- Counting at 22 bits fell from about 5 s to 0.17 s.\n- At 22 bits the prototype is the fastest build on both genomes. The target-size design at T 256k trails it by 0.8 s on hg38, within the spread of single runs, and by 2.1 s on hs1, all of it in the sort phase.\n- On hs1 the target-size design loses in the sort: 13.4 s against 11.1 s. With the threshold at 4M, the satellite buckets with long tie runs are sorted on one thread.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T05:15:19.763209682Z"
+    },
+    {
+      "id": "4b9377c9",
+      "at": "2026-12-03T02:37:04.785414438Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Jack's theory tested: does sorting N evenly sized partitions with one thread each beat sorting the same suffixes as one list with all N threads? An experiment-only switch, `SUFR_SORT_EXPERIMENT`, times both ways on every turn of a real build before the turn is sorted for output. Each way starts from its own copy of the gathered suffixes and its own LCP cache, and the order alternates by turn. \"One thread each\" sorts every partition through the sequential path of `sort_partition`, all at once with `into_par_iter`. \"One sort\" joins the partitions into one list and sorts it through the parallel path: parallel key sort, then `order_runs`.\n\nSetup: 48 threads on node 1's first 48 physical cores, 22-bit buckets, `SUFR_TARGET=5500000`, which gives 48 to 52 partitions per turn. In the full turns the median partition is about 5.4M suffixes and the largest at most 5.5M, except turn 0 of each genome, where one giant bucket makes a 6.3M to 6.5M partition. Other users took 0.4 and 1.3 cpu-seconds on our cores and their siblings over the two runs.\n\n| genome | turns | one thread each | one sort with all threads | ratio |\n|---|---|---|---|---|\n| hg38 | the 10 full turns after turn 0 | 13.3 s | 22.5 s | 1.69x |\n| hg38 | all 12 | 16.8 s | 25.9 s | 1.54x |\n| hs1 | the 11 full turns after turn 0 | 16.1 s | 24.5 s | 1.53x |\n| hs1 | all 13 | 18.8 s | 27.2 s | 1.45x |\n\n- One thread each wins every full turn: 1.04 to 1.89 s per turn, against 2.17 to 2.35 s for one sort.\n- One sort wins only the last turn of each genome, which holds 27 and 7 partitions for 48 threads.\n- One thread each varies more from turn to turn, because with one partition per thread the slowest partition sets the turn's time. That is widest on hs1, where satellite partitions are slow at ordinary sizes.\n- A full turn sorted one thread each takes about 1.3 s here. In the 22-bit round with T 256k, a turn's sort phase averaged about 0.8 s, including writes, with over 900 partitions per turn. More partitions than threads leaves slack for uneven partitions.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  }
+}

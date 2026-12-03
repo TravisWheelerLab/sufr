@@ -1,0 +1,45 @@
+{
+  "id": "sufr-5591c6",
+  "title": "The count pass keeps one histogram of 32-bit counters per thread",
+  "body": "The count pass in `SuffixArrayBuilder::build` (`libsufr/src/build.rs`) builds a histogram of suffixes per bucket. On dev it uses rayon's `fold` and `reduce` with a `Vec<usize>` per fold. Rayon decides how many folds to make, and each fold holds a full copy of the histogram. At 22-bit buckets that took about 5 s of a 48-thread hg38 build.\n\nThe branch `turn-sort` replaces the folds with one histogram per thread in a `ThreadLocal<RefCell<Vec<usize>>>`, filled with `for_each`, and adds the per-thread histograms up in parallel over ranges of buckets. At 22 bits counting fell to 0.17 s.\n\n## Proposal\n\nThe per-thread histograms hold `u32` counters, and the sum stays `usize`. That halves the histogram's memory.\n\n| bucket width | DNA buckets | memory per thread at u64 | at u32 | at u32, 48 threads |\n|---|---|---|---|---|\n| 22 bits | 2^21 | 16 MiB | 8 MiB | 384 MiB |\n| 24 bits | 2^24 | 128 MiB | 64 MiB | 3 GiB |\n\n## Cost\n\nA thread's counter for one bucket overflows past 4,294,967,295 suffixes. That needs one thread to count over 4 billion suffixes with the same first 8 characters, which takes a text of over 4 GB of one repeat. Jack judged that limit large enough.\n\n## Open\n\n- Whether 24 bits is worth 3 GiB of histograms at 48 threads, which the wider-buckets spike measures.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:22:00.484098014Z",
+  "updated_at": "2026-12-03T22:11:33.544774142Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [
+    {
+      "id": "c7833baa",
+      "at": "2026-12-03T04:40:17.375394572Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Built on the branch `turn-sort`: the per-thread histograms hold `u32` counters and the parallel sum widens each to `usize`. At 24 bits on hg38, counting took 0.36 s at 48 threads, and every build's bytes matched dev's. This stays open until the change lands on dev with the rest of the design. The timings are on sufr-d217b7.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "e9f5dcca",
+      "at": "2026-12-03T22:11:33.544773512Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "This lands in the rebuild of bucket partitions, sufr-a42f41, as part of its second commit with the 22-bit key. There the counters take the suffix array's integer type `W` in place of `u32`. A count of suffixes cannot exceed the text's length, which `W` holds, so no counter overflows. `u32` counters overflow without a panic on a text over 4 GB, once one thread counts more than 2^32 suffixes of one bucket.",
+      "commit": "f154a6b",
+      "branch": "dev"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": null
+  }
+}

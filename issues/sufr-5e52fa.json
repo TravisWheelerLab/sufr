@@ -1,0 +1,38 @@
+{
+  "id": "sufr-5e52fa",
+  "title": "Can partitions be ranges of 64-bit keys taken from a sample, with no buckets?",
+  "body": "Partition edges today fall on bucket edges. The count pass builds a histogram over every bucket, and `cut_partitions` or `cut_to_target` cuts it.\n\n## Proposal\n\nDrop buckets. Take the 64-bit keys of a sample of suffixes from random positions, sort the sample, and put partition edges at its quantiles, so that each partition is a range of keys holding about T suffixes. The count pass then counts suffixes per partition, finding each suffix's partition by its key. The gather scan finds partitions the same way.\n\n## Cost\n\n- Finding a suffix's partition takes a search over the edges, or a table on the top bits plus a comparison, in place of one table lookup. That cost falls on every suffix in both the count and the gather passes.\n- Reading the sample costs random reads of the text.\n- Partition sizes are estimates until the count pass has run.\n\n## Open\n\n- A run of equal keys is the only unit that cannot be split, as with pivots in sufr-6a0e9a.\n- Whether it beats wider buckets (sufr-d217b7) or pivots once both have numbers. It is the most different of the three, so it is planned last of them.",
+  "type": "spike",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:22:00.557104059Z",
+  "updated_at": "2026-12-03T08:27:21.476207234Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [
+    {
+      "id": "b44a960e",
+      "at": "2026-12-03T06:23:07.896577978Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Correction to an earlier note on this issue. Partitions finer than T 256k did not shorten the sort at 22 or 24 bits (sufr-d217b7), so finer ordinary partitions are not the goal. Key ranges cut from a sample would still split large, slow buckets such as hs1's GGAAT satellite partitions (sufr-34593c) at no extra cost, and remove the histogram, so this stays worth trying after the bucket splits in sufr-6a0e9a and sufr-341a93.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T08:27:21.442010893Z"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": null
+  }
+}

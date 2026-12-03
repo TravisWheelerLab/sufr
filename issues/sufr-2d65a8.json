@@ -1,0 +1,28 @@
+{
+  "id": "sufr-2d65a8",
+  "title": "The text is written to the output file on one thread",
+  "body": "`SuffixArrayBuilder::build` in `libsufr/src/build.rs` writes the text into the output file with one `write_all_at` call after the count pass and before the first turn. One thread copies the whole text into the page cache while the other threads wait. A temporary log line on the branch `turn-sort` timed it at 1.38 to 1.49 s on hs1 (3.1 GB), at 48 threads on one socket of a two-socket Xeon Platinum 8568Y+. The builds took 20 to 22 s. hg38 is the same size.\n\n## Proposal\n\nWrite the text in parallel chunks. One option is `par_chunks` over the text with `write_all_at` at each chunk's offset. Another is to start the write on its own thread and join it before the header is written, so it overlaps the turns. The bytes of the file do not change.\n\n## Open\n\n- Whether parallel writes into one file scale on the page cache, or whether overlapping the write with the turns is better.\n- Whether the overlap slows the gather scans, which read the same text.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:46:05.646394959Z",
+  "updated_at": "2026-12-03T09:46:05.646394959Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": null
+  }
+}

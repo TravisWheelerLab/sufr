@@ -4,20 +4,37 @@
   "body": "Every suffix inside a run of one character has the same key: 21 of that character for DNA. Under the key sort such a run is one tie run of as many suffixes as the run is long, and `UnmaskedKeys::order_ties` hands it to `merge_sort`, which compares text the length of the run. The LCP cache cannot help there, since inside one run every distance occurs.\n\nA DNA build indexes only suffixes that start with A, C, G, T or the sentinel since `3944856`, so a run of N no longer forms a tie run there. A run of one base still does, and so does a run of N in a build over the byte alphabet, such as the `long-n` row of the benchmark suite.\n\nAt `276640b`, with 32 threads, hg38 with its Ns took 98.6 s against 44.1 s for hg38 with the Ns deleted, and libsais took 79.6 s on both. That build indexed the suffixes inside N runs. Nobody has measured the cost of runs since.\n\n## Proposal\n\nOrder a tie run whose key is one repeated character from positions alone. Inside one run of character c that ends before character d, each suffix is a tail of the run followed by d:\n\n- If d sorts after c, the longer tail sorts first, so positions go in increasing order.\n- If d sorts before c, the shorter tail sorts first, so positions go in decreasing order.\n\nTwo neighbours from the same run share the length of the shorter tail. A tie run also holds suffixes from other runs of c with the same key, and the merge still orders those, once per run rather than once per suffix.\n\n## Open\n\n- How much time such runs cost on real genomes, now that DNA builds skip N.",
   "type": "feature",
   "status": "open",
-  "priority": 2,
+  "priority": 4,
   "labels": [],
-  "parent": "sufr-504ece",
+  "parent": "sufr-3b7426",
   "blocked_by": [],
   "related": [],
   "assignee": null,
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T11:27:25.078605062Z",
-  "updated_at": "2026-12-02T20:20:21.18851645Z",
+  "updated_at": "2026-12-03T08:27:21.509500422Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "ff472b1a",
+      "at": "2026-12-03T07:47:51.12955224Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Measured on the branch `turn-sort` with target-size partitions at 48 threads (diagnosis on sufr-34593c). Runs of one character set a turn's length in only a few places. On hg38, AAAAAAAA (6.5M suffixes, threaded) finished 0.1 s after the rest of turn 0, and TTTTTTTA took 0.43 s in turn 11. On hs1, AAAAAAAA set turn 0's length at 1.02 s. hs1's slow turns come from the GGAAT satellite family, which this shortcut does not cover unless it is generalized from one repeated character to a repeated unit of several. The shortcut alone would save a fraction of a second per genome, and would not let target-size partitions drop their threaded path, which hs1's satellites need.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "9d240c79",
+      "at": "2026-12-03T08:27:21.498935659Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Jack does not expect this to pay much. With target-size partitions at 48 threads, runs of one character set a turn's length only in turn 0 of each genome and in hg38's TTTTTTTA partition, for 0.1 to 0.4 s each (sufr-34593c). Keep it filed, behind the bucket splits.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "276640b",
