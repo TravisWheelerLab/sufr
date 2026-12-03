@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T21:15:15.302768346Z",
-  "updated_at": "2026-12-02T20:20:21.217271817Z",
+  "updated_at": "2026-12-03T08:27:21.532111367Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "text": "released at session end",
       "commit": "57d1235",
       "branch": "dev"
+    },
+    {
+      "id": "e640a09b",
+      "at": "2026-12-03T08:27:21.532110717Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Jack says a libsail reader is written and waiting to be dropped in, at least ten times faster than the current read. Reading the FASTA took 4.5 s of an 18.7 s hg38 build at 48 threads on a Xeon Platinum 8568Y+, and 1.2 s on an AMD Ryzen 7 9800X3D. Nobody is to work on reading in the partition-balance work (sufr-3b7426).",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
     }
   ],
   "stamps": {
