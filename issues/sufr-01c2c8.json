@@ -3,7 +3,7 @@
   "title": "Does sorting a turn's largest partitions first shorten the wait at its end?",
   "body": "Each turn in `SuffixArrayBuilder::build` sorts its partitions with `into_par_iter`, which hands them to threads roughly in key order. A turn ends when its last partition ends. If a slow partition is picked up late, the other threads wait for it.\n\nIn the spike sufr-c9a45e, a simulation on one-thread partition times put largest-first scheduling well ahead of key order: at 32 threads on hg38, +63% over a perfect split against +96% for greedy key order.\n\n## Proposal\n\nWithin each turn, sort the partitions by suffix count, largest first, before `into_par_iter`. Their output offsets are unchanged, since each partition still writes to its own range. The order costs one sort of about 1,000 entries per turn.\n\nMeasure with target-size partitions at 22 bits, T 256k and 128k, P 4M, at 48 threads on hg38 and hs1, against the same builds in key order and against threaded buckets.\n\n## Open\n\n- Suffix count is a proxy for a partition's time. On hs1 the satellite partitions are slow without being large, so size order may not start them early enough. The spike on slow but small partitions covers that.",
   "type": "spike",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.534515058Z",
-  "updated_at": "2026-12-03T04:19:37.254922482Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T04:27:51.386234833Z",
+  "closed_at": "2026-12-03T04:27:51.386234833Z",
+  "close_reason": "Largest-first order helps and stays in the design. Built on the branch turn-sort behind SUFR_LARGEST_FIRST, a shared counter over each turn's partitions by size. With five interleaved runs at 48 threads, target-size partitions at T 256k with largest first beat threaded buckets by 13% on hg38 and 3% on hs1; the last two notes hold the tables.",
+  "resolution": "done",
   "notes": [
     {
       "id": "2e659e6f",
@@ -40,6 +40,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
   }
 }
