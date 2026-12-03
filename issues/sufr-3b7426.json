@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:01.079796546Z",
-  "updated_at": "2026-12-03T08:27:49.582959286Z",
+  "updated_at": "2026-12-03T14:53:54.331986033Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "46494713",
+      "at": "2026-12-03T14:53:54.331985223Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Summary of the night of 2026-12-03. All measurements are at 48 threads on node 1 with the default memory budget, using interleaved runs and medians, and every build wrote dev's bytes.\n\n## Proposed design\n\n- Target-size partitions: 22-bit buckets, T 256k, largest first through the shared queue, and threads inside a partition only over P 2M (sufr-a59f39 holds the evidence and stays open for Jack).\n- Gather into one arena reused across turns, with the arena and the text on huge pages (sufr-9340e8).\n- No parallel top merge (sufr-7746c1, dropped) and no splitting of large partitions (sufr-6a0e9a, closed).\n\n| genome | dev | target-size before | proposed |\n|---|---|---|---|\n| hg38 | 30.93 s | 19.17 s | 17.49 s |\n| hs1 | 37.45 s | 21.29 s | 17.93 s |\n\nPeak memory is 7.8 to 7.9 GB for the proposed build, against 7.6 to 7.7 GB before and 11 GB for dev.\n\n## Answered\n\n- Splitting large partitions, by sampled pivots, by radix digits or after a key sort: level with target-size partitions at the same memory, so it does not pay (sufr-6a0e9a, sufr-341a93).\n- Radix key sort in each partition: no faster than `sort_unstable_by_key` (sufr-341a93).\n- Narrower buckets with the split: much slower (round 3 on sufr-6a0e9a).\n- Cheaper gather scans: yes, through the arena (sufr-749028).\n\n## Not done\n\n- Partitions as key ranges from a sample (sufr-5e52fa). With the arena and huge pages, the count pass is 0.14 s and partitions are balanced enough that its main gain, removing the histogram, is small. It is worth trying only if the 22-bit histogram becomes a memory problem.\n- Base-σ keys for protein (sufr-d331d2). No protein runs were made.\n- Overlapping scan and sort (sufr-d747e5): an estimate on the issue says it will not pay.\n\n## Found on the way\n\n- The text is written to the output on one thread, 1.4 s per build (sufr-2d65a8).\n- The reader's own buffers on huge pages cut reading from 3.6 to 2.85 s, which matters for its replacement (sufr-409cc8).",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
