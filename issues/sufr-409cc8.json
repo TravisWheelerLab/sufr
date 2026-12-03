@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T21:15:15.302768346Z",
-  "updated_at": "2026-12-03T22:51:51.957587225Z",
+  "updated_at": "2026-12-03T22:52:06.02027609Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -46,9 +46,10 @@
       "id": "ba3aed0d",
       "at": "2026-12-03T22:51:51.957586335Z",
       "author": "Jack Roddy/75727d7f",
-      "text": "`50aff5d` on `libsail-reader` replaces needletail with libsail 0.5.0 in `read_sequence_file`. It reads FASTA only. A space or tab inside a sequence is now a `BuildError::Input`, and an empty file builds a text of `$` alone. Four tests fail on those two changes and Jack left them as they are: `a_header_joined_to_a_sequence_line_is_refused`, `create_refuses_a_header_joined_to_a_sequence_line`, `create_warns_of_rare_characters` and `create_empty_input_fails`. A proposal was turned down: on an overrun, read the file again on one thread keeping every byte but line endings, and refuse a file with no records. No read timing was taken.",
+      "text": "`50aff5d` on `libsail-reader` replaces needletail with libsail 0.5.0 in `read_sequence_file`. It reads FASTA only. A space or tab inside a sequence is now a `BuildError::Input`, and an empty file builds a text of `$` alone. Four tests fail on those two changes: `a_header_joined_to_a_sequence_line_is_refused`, `create_refuses_a_header_joined_to_a_sequence_line`, `create_warns_of_rare_characters` and `create_empty_input_fails`. A fix was proposed and Jack left it for now. On an overrun it would read the file again on one thread, keeping every byte but line endings. It would also refuse a file with no records. No read timing was taken.",
       "commit": "50aff5d",
-      "branch": "libsail-reader"
+      "branch": "libsail-reader",
+      "edited_at": "2026-12-03T22:52:06.02027563Z"
     }
   ],
   "stamps": {
