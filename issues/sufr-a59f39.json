@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.472144437Z",
-  "updated_at": "2026-12-03T03:22:00.472144437Z",
+  "updated_at": "2026-12-03T06:23:07.873195831Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "25542618",
+      "at": "2026-12-03T06:23:07.873195231Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Evidence since this issue was filed, all at 48 threads with the default memory budget, 22-bit buckets and threshold 4M. With largest-first order (sufr-01c2c8), target-size partitions at T 256k beat threaded buckets over five interleaved runs: 18.7 s against 21.6 s on hg38 and 22.6 s against 23.3 s on hs1, medians. Later rounds put the same target-size build at 18.1 to 18.9 s on hg38 and 22.2 to 22.6 s on hs1, against 31.1 to 31.5 s and 36.5 to 37.2 s for dev. Partitions finer than T 256k did not pay at 22 or 24 bits (sufr-d217b7). Escaped DNA keys (sufr-4c4b36) helped hs1 and hurt hg38 and are set aside. Target-size partitions with largest first is the working design.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
