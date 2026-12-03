@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T10:24:36.133112495Z",
+  "updated_at": "2026-12-03T11:04:38.954117625Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -31,6 +31,14 @@
       "at": "2026-12-03T10:24:36.1331111Z",
       "author": "Travis/a4ae5d97",
       "text": "Cover dropped at Travis's direction, 2026-12-03; the branch holds anchors only, and sample ranking now re-sorts only the entries that still tie after naming. 32 threads, load average 30 to 110 from other users, outputs identical to the unchanged build. mtb200: unchanged 39.9 and 38.8 s; anchors one in 64: 10.2 s (sample 3.1 s); one in 128: 9.4 and 9.3 s (1.8 s); one in 256: 9.3 and 9.5 s (1.0 s). CHM13: unchanged 23.2 and 26.8 s; one in 64: 26.0 and 28.8 s (5.8 to 6.7 s); one in 128: 24.2 and 24.6 s (3.2 to 3.4 s); one in 256: 26.0 and 25.4 s (2.3 to 2.4 s). Before the ranking change CHM13 at one in 64 took 38 s with 17.5 s in the sample. Logs: `lcpstats/tieproto.timing.log` and `tieproto.timing2.log` in the notebook folder. Next: quiet-machine reruns, ecoli200 and the 2000-genome sets, and `--write-lcp`.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "a331a44b",
+      "at": "2026-12-03T11:04:38.954116573Z",
+      "author": "Travis/a4ae5d97",
+      "text": "`--write-lcp` now works with anchors (uncommitted). The LCP of two tied suffixes that agree through their anchor is the distance to the anchor plus the LCP of the two anchor suffixes; that comes from an LCP array over the anchors in rank order (filled by a Kasai-style walk in text order) and a block range-minimum lookup. SA and LCP are byte-identical to the unchanged build on `small.fa`, `uniprot.fa`, `2.fa`, 60 MB of mtb200 and 30 MB of CHM13 at one in 128 and one in 8. Not yet timed, and not yet checked on full inputs.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
