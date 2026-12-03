@@ -3,20 +3,20 @@
   "title": "Can radix passes inside a partition split large buckets and sort the keys faster?",
   "body": "Bucketing is already one pass of a radix sort. The count pass builds the histogram of the top 16 to 22 bits of each key, the cut gives each partition its offset, and the gather scan scatters each suffix into its partition. Inside a partition, `sort_partition` (`libsufr/src/build.rs`) zips keys and suffixes into a `Vec<(u64, W)>` and sorts it with `sort_unstable_by_key`, a comparison sort of about n log n comparisons, before the tie runs go to `merge_sort`.\n\n## Proposal\n\nContinue with radix passes inside the partition: count, prefix-sum and scatter on the next 8 bits of the key, recursively. Two uses, which may be one routine:\n\n- Splitting a gathered bucket larger than the target T. Recurse only into pieces still over T, and give each piece at or under T to one thread.\n- Sorting the keys. Recurse to the end of the key in place of `sort_unstable_by_key`. A DNA key at 22-bit buckets has 42 bits left, about 6 passes, against about 18 comparisons per key for a 256k partition.\n\nA radix sort that stops recursing at T is the split. The bits the bucket settled need no passes.\n\n| | pivot split (sufr-6a0e9a) | radix split |\n|---|---|---|\n| where it cuts | quantiles of a sample, pieces near T | fixed digit values, pieces can be uneven |\n| passes over the bucket | a sample, one count, one scatter | one count and one scatter per digit, repeated where a piece stays large |\n| skewed buckets such as AAAAAAA and satellites | even pieces | the next digit is mostly one value, so a piece can stay large for several passes |\n| runs of equal keys | cannot split | cannot split |\n\n## Cost\n\nEach pass writes every 16-byte pair to a scattered slot in a second buffer, where a comparison sort works in place and stays in cache. At 256k suffixes the comparison sort may still win.\n\n## Open\n\n- The key sort is the smaller part of a partition's sort. In sufr-c9a45e's 4-thread probe, hg38's TTTTT partition took 0.31 s in the key sort and 1.39 s in tie runs, hs1's satellite 5-mers about 0.1 s and 0.8 s, and protein 0.07 s and 0.19 s. A faster key sort can cut the sort phase by about a quarter at most, and less on repetitive DNA.\n- Whether the radix split beats the pivot split on the skewed buckets, which are the ones that need splitting.",
   "type": "spike",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
   "blocked_by": [],
   "related": [],
   "assignee": "Jack Roddy/c6af7f55",
-  "lease_expires": "2026-12-03T09:05:32.672470313Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.568649624Z",
-  "updated_at": "2026-12-03T09:25:04.678635691Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T09:25:04.689961117Z",
+  "closed_at": "2026-12-03T09:25:04.689961117Z",
+  "close_reason": "Both halves measured on turn-sort and neither pays. The radix split lost to the sampled split and to the split after a threaded key sort (notes on this issue and on sufr-6a0e9a), and the radix key sort was no faster than sort_unstable_by_key at 256k suffixes (last note).",
+  "resolution": "done",
   "notes": [
     {
       "id": "2ea677c9",
@@ -48,6 +48,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
   }
 }
