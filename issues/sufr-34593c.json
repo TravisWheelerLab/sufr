@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.579890225Z",
-  "updated_at": "2026-12-03T08:49:56.391556953Z",
+  "updated_at": "2026-12-03T09:08:55.999542498Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,15 @@
       "text": "Where hs1's remaining idle goes. I ran the reference target-size build with `SUFR_LATE=1` three times on hs1 and once on hg38, at 48 threads on node 1. The settings were 22 bits, T 256k, P 2M, largest first and `SUFR_PAR_MERGE=65536`. hs1 took 22.55, 21.63 and 22.86 s, and hg38 took 19.30 s. Other users took under 0.1% of each run.\n\n| run | sort wall, summed over turns | CPU over 48 | difference |\n|---|---|---|---|\n| hs1 r1 | 12.27 s | 9.68 s | 2.59 s |\n| hs1 r3 | 12.48 s | 9.81 s | 2.67 s |\n| hg38 r1 | 9.70 s | 9.22 s | 0.48 s |\n\nRayon's spinning threads count as CPU, so the real idle is larger than the difference.\n\nIn hs1 run 2, every partition outside a few large repeat buckets finishes 0.62 to 0.90 s into its turn. The turn's end is set by one or two partitions that started at 0 s and run 0.73 to 0.96 s. These are the GGAAT satellite partitions of 2.1 to 4.1M suffixes (`AATGGAAA`, `ATGGAATA`, `ATTCCATA`, `CCATTCCA`, `CATTCCAA`, `GAATGGAA`, `GGAATGGA`, `TCCATTCA`, `TGGAATGA`, `TTCCATTA`), `ATATATAA` and `TATATATA` at 2.0M suffixes with tie runs of 127k, and `AAAAAAAA` in the first turn. All of them are over P, so each is sorted with threads inside, yet each still takes about as long as it did on one thread.\n\nI think the cause is the queue. All 48 threads sit in the largest-first loop and take the next partition as soon as they finish one. A thread that is busy in that loop never steals the satellite partition's `rayon::join` tasks. Help reaches the threaded partition only once the queue is empty, about 0.65 s into the turn. I have not confirmed this with a trace. Pieces queued as their own items would not depend on stealing, and that is what the split in sufr-6a0e9a makes. On hg38 only `AAAAAAAA` (0.77 s) runs past the rest of its turn by much, which matches hg38's small idle.",
       "commit": "f154a6b",
       "branch": "turn-sort"
+    },
+    {
+      "id": "9a2f7dcf",
+      "at": "2026-12-03T09:08:55.999541798Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Correction to note ec40152e. The `SUFR_LATE` log slows the sort phase by about 1 s on hs1: the same build sorted in 11.28 s with the log and in a median of 10.16 s without it, in round 1 on sufr-6a0e9a. CPU time over 48 is also a poor measure of idle, since rayon's spinning threads count as busy. hs1's turns are still set by the satellite partitions, and splitting them saves sort time: the pieces sorted 1.4 s faster than whole partitions. The 2.6 s of idle in note ec40152e overstates the loss, though.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "reply_to": "ec40152e"
     }
   ],
   "stamps": {
