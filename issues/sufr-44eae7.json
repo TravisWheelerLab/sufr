@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T11:50:25.166804626Z",
+  "updated_at": "2026-12-03T11:58:35.471524096Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -47,6 +47,14 @@
       "at": "2026-12-03T11:50:25.166802814Z",
       "author": "Travis/a4ae5d97",
       "text": "Wider inputs, 32 threads, load average 10 to 32, every anchor output identical to the unchanged build (`lcpstats/tieproto.timing3.log`). ecoli200: unchanged 32.6 s; anchors one in 128: 12.4 and 11.7 s; one in 256: 12.3 s. mtb2000 (8.9 GB): unchanged 1,028 s; one in 128: 153.0 and 150.8 s (sample 22 to 23 s); one in 256: 150.9 s (sample 10 s). ecoli1500 (7.8 GB): unchanged 652 s; one in 128: 123.3 and 122.2 s (sample 14 s); one in 256: 132.4 s. Peak memory rose by at most 1.6 GB (mtb2000 24.5 to 25.7 GB, ecoli1500 19.6 to 21.2 GB). libsais in `/data/sufr-bench/final/results.tsv`: mtb2000 229 s, ecoli1500 168 s.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "f72ec4ac",
+      "at": "2026-12-03T11:58:35.471522346Z",
+      "author": "Travis/a4ae5d97",
+      "text": "`--write-lcp` timed on full inputs, 32 threads, load average 15 to 27, SA and LCP identical to the unchanged build in every run (`lcpstats/tieproto.timing4.lcp.log`). mtb200: unchanged 58.5 s; anchors one in 128: 13.5 and 18.6 s. ecoli200: 36.3 s; 22.7 and 20.4 s. CHM13: 44.4 s; 44.3 and 39.9 s. CPU time: mtb200 1,753 to about 290 s, ecoli200 957 to 372 s. The wall times with LCP spread more than the CPU times do (mtb200 13.5 against 18.6 s at the same CPU), as the append work also saw when writing an LCP array. Still uncommitted; still behind `SUFR_TIE` and a process-wide global.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
