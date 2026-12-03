@@ -1,0 +1,10 @@
+{
+  "slug": "append-notes-location",
+  "text": "Notes, benchmark scripts and logs for sufr append (PR 16) are in ~/notebook/2026/11-28-sufr-analysis on catalyst: NOTES.for_agent.md, TRAPS.md, bench-scripts/, bench-logs/, write-queue/. HANDOFF.md there (2026-12-02) is about create on related genomes, not append; the append handoff is HANDOFF-append-2026-11-28.md. The CHM13 benchmark inputs were under /tmp and may need rebuilding.",
+  "created_at": "2026-12-03T09:43:10.36880623Z",
+  "updated_at": "2026-12-03T09:43:10.36880623Z",
+  "stamp": {
+    "commit": "8fe6daa",
+    "branch": "append-merge"
+  }
+}
