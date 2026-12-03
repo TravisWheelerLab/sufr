@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.472144437Z",
-  "updated_at": "2026-12-03T14:53:21.067476207Z",
+  "updated_at": "2026-12-03T22:11:27.19429906Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -41,6 +41,14 @@
       "text": "Evidence from the night of 2026-12-03, round 9. Both designs now gather into one arena reused across turns, with the arena and the text on huge pages requested in code (sufr-749028), and neither uses the parallel top merge. Five clean interleaved runs per build at 48 threads on node 1, no run over 0.5% for other users, every build's bytes identical to dev's. Target-size partitions use 22 bits, T 256k, P 2M and largest first. Threaded buckets use 22 bits and key order.\n\n| genome | build | wall median | wall range | gather | sort | peak memory |\n|---|---|---|---|---|---|---|\n| hg38 | target-size partitions | 17.49 s | 17.20 to 17.73 s | 3.05 s | 8.87 s | 7.9 GB |\n| hg38 | threaded buckets | 17.97 s | 17.69 to 18.17 s | 3.16 s | 9.38 s | 8.6 GB |\n| hs1 | target-size partitions | 17.93 s | 17.50 to 18.02 s | 3.10 s | 9.44 s | 7.8 GB |\n| hs1 | threaded buckets | 18.52 s | 18.09 to 18.73 s | 3.27 s | 9.88 s | 8.5 GB |\n\nDev took 30.93 s on hg38 and 37.45 s on hs1, at 11.1 and 10.9 GB.\n\n- Target-size partitions are 0.5 to 0.6 s faster on both genomes. The ranges barely overlap, and the sort and gather medians both favour it. It also peaks 0.7 GB lower.\n- Splitting large partitions into pieces for one thread each, which would have removed the threaded path, was level with target-size partitions and was closed on sufr-6a0e9a. Without the threaded path, hs1's sort grew by 2.5 s (round 8 on sufr-749028). Target-size partitions therefore keep threads inside partitions over P, which in practice is the two to fourteen largest buckets.",
       "commit": "f154a6b",
       "branch": "turn-sort"
+    },
+    {
+      "id": "36930a27",
+      "at": "2026-12-03T22:11:27.1942981Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Board of 2026-12-03, dev against PR #20 (`sort-all-threads`, `615ad9d`) and both designs. Both designs used the gather arena and huge pages from sufr-9340e8, without the parallel top merge. Pinned to the first N physical cores of node 1, medians of three runs, every run clean, every output identical to dev's:\n\n| genome | threads | dev | PR #20 | target-size | threaded buckets |\n|---|---|---|---|---|---|\n| hg38 | 16 | 46.47 s, 8.05 GB | 39.33 s, 7.98 GB | 33.90 s, 7.09 GB | 35.40 s, 7.21 GB |\n| hg38 | 32 | 34.60 s, 9.78 GB | 26.33 s, 9.67 GB | 21.42 s, 7.57 GB | 23.10 s, 7.96 GB |\n| hg38 | 48 | 31.34 s, 11.30 GB | 23.07 s, 11.13 GB | 17.72 s, 7.95 GB | 19.34 s, 8.53 GB |\n| hs1 | 16 | 51.13 s, 7.82 GB | 41.88 s, 7.84 GB | 34.92 s, 6.93 GB | 36.59 s, 7.06 GB |\n| hs1 | 32 | 39.79 s, 9.57 GB | 28.35 s, 9.60 GB | 21.86 s, 7.41 GB | 23.00 s, 7.81 GB |\n| hs1 | 48 | 37.14 s, 11.00 GB | 24.77 s, 10.97 GB | 18.05 s, 7.82 GB | 20.03 s, 8.49 GB |\n\nPR #20 keeps dev's 1,024 partitions and 16-bit buckets. It adds threads inside every partition through an `order_runs` that splits runs with `rayon::join`, and a shared counter of partitions in key order. Both designs here already hold those ideas.\n\nJack chose threaded buckets, which the next work calls bucket partitions: each nonempty bucket is a partition, with threads inside the large ones. It is rebuilt on dev as one commit per idea in sufr-a42f41.",
+      "commit": "f154a6b",
+      "branch": "dev"
     }
   ],
   "stamps": {
