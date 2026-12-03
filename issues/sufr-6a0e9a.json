@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T09:05:32.661305908Z",
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.545815738Z",
-  "updated_at": "2026-12-03T11:04:10.354827426Z",
+  "updated_at": "2026-12-03T13:33:20.68324775Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -64,6 +64,14 @@
       "at": "2026-12-03T11:04:10.354826606Z",
       "author": "Jack Roddy/c6af7f55",
       "text": "Round 5: the lazy split with rayon inside the queue loop, as described at the end of the round 4 note. Five interleaved runs per build at 48 threads on node 1, T 256k, largest first, `SUFR_PAR_MERGE=65536`. No run was contested, and every build wrote dev's bytes.\n\n| genome | build | wall median | wall range | sort |\n|---|---|---|---|---|\n| hg38 | target-size, P 2M | 18.79 s | 18.39 to 19.14 s | 9.16 s |\n| hg38 | lazy split at 256k, P 2M | 28.26 s | 27.94 to 29.14 s | 17.85 s |\n| hg38 | lazy split at 256k, no threaded path | 28.54 s | 27.80 to 30.95 s | 18.21 s |\n| hg38 | lazy split at 1M, no threaded path | 21.10 s | 21.01 to 22.29 s | 11.19 s |\n| hg38 | threaded buckets | 19.38 s | 19.11 to 19.49 s | 9.64 s |\n| hs1 | target-size, P 2M | 21.79 s | 21.13 to 22.85 s | 11.63 s |\n| hs1 | lazy split at 256k, P 2M | 30.50 s | 29.50 to 36.61 s | 19.52 s |\n| hs1 | lazy split at 256k, no threaded path | 30.55 s | 29.62 to 33.21 s | 19.68 s |\n| hs1 | lazy split at 1M, no threaded path | 26.34 s | 25.84 to 27.48 s | 15.52 s |\n| hs1 | threaded buckets | 22.78 s | 22.16 to 23.99 s | 11.79 s |\n\nDev took 31.80 s on hg38 and 36.13 s on hs1.\n\nThe split's `par_sort_unstable_by_key` inside the queue loop made the sort phase twice as long. My explanation, which I have not traced: a thread blocked in that sort runs other threads' pending rayon tasks, such as halves of their `merge_sort`, while it waits. It cannot return to the queue until those finish, and the split's pieces wait with it. The build for round 6 sorts a split partition on one thread, as in round 4. It uses rayon only for a partition taken after every partition of the turn has been taken. By then the other threads have left the loop, and rayon is the only way they can help.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "3aae2225",
+      "at": "2026-12-03T13:33:20.68324679Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Rounds 6 and 7: the lazy split with rayon only for a partition taken after every other one. A partition over the split size is sorted by key on the thread that takes it, and its pieces go onto the stack. Only a partition taken when no partition is left is sorted and ordered through rayon, which lets threads that have left the loop help. The patch is `split-lazy.patch` beside the handoff. The tests passed with pieces of 1 to 5 suffixes.\n\nRound 6 ran while another user kept about one core busy on node 1, about 2% of most runs' thread time, so its numbers are only a rough guide. Round 7 was clean, with no run over 0.5%. Round 7's builds gather into one arena reused across turns, as in the note on sufr-749028, with `SUFR_HUGE_ARENA=1`. Five interleaved runs, T 256k, P 2M, largest first, `SUFR_PAR_MERGE=65536`, and every build wrote dev's bytes:\n\n| genome | build | wall median | wall range | sort | peak memory |\n|---|---|---|---|---|---|\n| hg38 | target-size | 18.81 s | 18.67 to 20.54 s | 9.19 s | 7.9 GB |\n| hg38 | lazy split at 256k | 19.15 s | 18.62 to 20.02 s | 9.51 s | 7.8 GB |\n| hg38 | threaded buckets | 20.39 s | 19.40 to 21.16 s | 10.54 s | 8.5 GB |\n| hs1 | target-size | 19.65 s | 18.80 to 20.91 s | 10.00 s | 7.8 GB |\n| hs1 | lazy split at 256k | 19.40 s | 19.11 to 20.97 s | 9.72 s | 7.6 GB |\n| hs1 | threaded buckets | 20.86 s | 19.67 to 21.18 s | 11.04 s | 8.3 GB |\n\n- At the same memory, the lazy split is level with target-size partitions on both genomes: 0.3 s slower on hg38 and 0.25 s faster on hs1, both within the spread.\n- The forms that gained more in the sort lost it elsewhere. The sampled split needed a scatter pass and a barrier (round 1), and the split before the queue needed 1.6 GB more memory (round 3).\n- The split adds a stack of pieces, shared pairs behind an `Arc`, seam LCPs, and a special case for the last partition, about 150 lines. It does not pay for them.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
