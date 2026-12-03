@@ -1,0 +1,28 @@
+{
+  "id": "sufr-44eae7",
+  "title": "Prototype: break long ties by sample ranks, difference cover and anchors, behind SUFR_TIE",
+  "body": "Branch `tie-sample-proto` off `7b49e67`, worktree `~/git/sufr-tie-proto`. Environment variable `SUFR_TIE` picks `dc` or `anchor`; unset keeps the LCP merge. No `--write-lcp`. Done when: both give the same bytes as `7b49e67` on mtb200 and CHM13 and both are timed against it at 32 threads. Follows `sufr-21eba1`.",
+  "type": "spike",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T10:00:13.995511455Z",
+  "updated_at": "2026-12-03T10:00:13.995511455Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    "closed": null
+  }
+}
