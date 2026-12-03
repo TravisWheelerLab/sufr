@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.557104059Z",
-  "updated_at": "2026-12-03T06:23:07.917795786Z",
+  "updated_at": "2026-12-03T08:27:21.442011443Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -22,9 +22,10 @@
       "id": "b44a960e",
       "at": "2026-12-03T06:23:07.896577978Z",
       "author": "Jack Roddy/1192b73e",
-      "text": "Lower value since sufr-d217b7: partitions finer than T 256k did not shorten the sort at 22 or 24 bits, so making partitions finer than a bucket is no longer a goal. What remains for this idea is splitting the two or three buckets over the threshold, which hold 0.3 to 0.5% of suffixes on hg38 and hs1 and already get threads inside.",
+      "text": "Correction to an earlier note on this issue. Partitions finer than T 256k did not shorten the sort at 22 or 24 bits (sufr-d217b7), so finer ordinary partitions are not the goal. Key ranges cut from a sample would still split large, slow buckets such as hs1's GGAAT satellite partitions (sufr-34593c) at no extra cost, and remove the histogram, so this stays worth trying after the bucket splits in sufr-6a0e9a and sufr-341a93.",
       "commit": "f154a6b",
-      "branch": "turn-sort"
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T08:27:21.442010893Z"
     }
   ],
   "stamps": {
