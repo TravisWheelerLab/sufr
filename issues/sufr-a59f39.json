@@ -3,7 +3,7 @@
   "title": "Should a turn be sorted as threaded buckets or as target-size partitions?",
   "body": "Three approaches to cutting a turn's suffixes into units of work and spreading them over threads have been built and measured. All three write the same `.sufr` bytes.\n\n- Fixed partition count, on dev. `cut_partitions` cuts the buckets into about 1,024 partitions (`-n`), and one thread sorts each partition in `sort_partition`. A partition's size follows the input's size.\n- Threaded buckets. Each nonempty bucket is its own partition. A partition over 8,192 suffixes is sorted with threads inside it: `par_sort_unstable_by_key` for the keys, then `order_runs`, which splits the tie-run loop with `rayon::join` at changes of key.\n- Target-size partitions. Buckets are packed into partitions of at most T suffixes by `cut_to_target`, and one thread sorts each partition. A partition over a threshold P can only be one oversized bucket, and it is sorted with threads inside, as in threaded buckets.\n\nThe code is on the local branch `turn-sort`, uncommitted, with patches under `tmp-claude/2026-12-02-partition-balance/`. Temporary variables select the approach: `SUFR_TARGET` sets T, `SUFR_PAR` sets P, `SUFR_BUCKET_BITS` sets the bucket width, and `-n 100000000` gives threaded buckets. The measurements are in the notes on sufr-1ce9c5.\n\n## Evidence so far\n\nBest runs at 48 threads, 22-bit buckets, one histogram per thread, one run each:\n\n| approach | hg38 | hs1 |\n|---|---|---|\n| fixed partition count, 16 bits | 31.3 s | 37.2 s |\n| threaded buckets | 19.1 s | 22.2 s |\n| target-size partitions, T 256k, P 4M | 19.9 s | 24.3 s |\n\n- On hg38 the gap between threaded buckets and target-size partitions is within the spread of single runs. On hs1 target-size partitions lose 2.1 s in the sort, to satellite buckets that are slow for one thread without being large.\n- Sorting about 48 even partitions with one thread each beat sorting the same suffixes as one list with all 48 threads by 1.69x on hg38 and 1.53x on hs1. One thread per partition does less work per suffix.\n- With one partition per thread, a turn waits for its slowest partition. Many more partitions than threads leave room for uneven ones.\n\n## Lean\n\nJack leans to target-size partitions: many more partitions than threads, each sorted by one thread, with special handling only for partitions one thread cannot finish in time. The plan on milestone sufr-3b7426 tests the ways to get there cheaply. Threaded buckets is the result to beat.",
   "type": "decision",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.472144437Z",
-  "updated_at": "2026-12-03T22:11:27.19429906Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-03T22:11:27.205374987Z",
+  "closed_at": "2026-12-03T22:11:27.205374987Z",
+  "close_reason": "Jack chose bucket partitions (threaded buckets). Each nonempty bucket is a partition, with threads inside the large ones. The rebuild is sufr-a42f41, and the last note has the board.",
+  "resolution": "done",
   "notes": [
     {
       "id": "25542618",
@@ -56,6 +56,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    }
   }
 }
