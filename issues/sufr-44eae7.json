@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T11:04:38.954117625Z",
+  "updated_at": "2026-12-03T11:50:25.166804626Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -39,6 +39,14 @@
       "at": "2026-12-03T11:04:38.954116573Z",
       "author": "Travis/a4ae5d97",
       "text": "`--write-lcp` now works with anchors (uncommitted). The LCP of two tied suffixes that agree through their anchor is the distance to the anchor plus the LCP of the two anchor suffixes; that comes from an LCP array over the anchors in rank order (filled by a Kasai-style walk in text order) and a block range-minimum lookup. SA and LCP are byte-identical to the unchanged build on `small.fa`, `uniprot.fa`, `2.fa`, 60 MB of mtb200 and 30 MB of CHM13 at one in 128 and one in 8. Not yet timed, and not yet checked on full inputs.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "f310be22",
+      "at": "2026-12-03T11:50:25.166802814Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Wider inputs, 32 threads, load average 10 to 32, every anchor output identical to the unchanged build (`lcpstats/tieproto.timing3.log`). ecoli200: unchanged 32.6 s; anchors one in 128: 12.4 and 11.7 s; one in 256: 12.3 s. mtb2000 (8.9 GB): unchanged 1,028 s; one in 128: 153.0 and 150.8 s (sample 22 to 23 s); one in 256: 150.9 s (sample 10 s). ecoli1500 (7.8 GB): unchanged 652 s; one in 128: 123.3 and 122.2 s (sample 14 s); one in 256: 132.4 s. Peak memory rose by at most 1.6 GB (mtb2000 24.5 to 25.7 GB, ecoli1500 19.6 to 21.2 GB). libsais in `/data/sufr-bench/final/results.tsv`: mtb2000 229 s, ecoli1500 168 s.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
