@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T10:00:14.028301053Z",
+  "updated_at": "2026-12-03T10:03:29.303236837Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "9cc8fba6",
+      "at": "2026-12-03T10:03:29.303235601Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Both schemes are in `libsufr/src/tie.rs` on `tie-sample-proto` (uncommitted), switched by `SUFR_TIE=dc|anchor` with `SUFR_TIE_V`, `SUFR_TIE_W`, `SUFR_TIE_P`. A tie run is sorted with `sort_unstable_by`: compare at most v bytes (cover) or up to the next anchor plus w (anchors), then compare sample ranks. Sample ranks come from sorting the first stretch of each sample and prefix doubling. The sample is skipped under a seed mask or `--write-lcp`. Output is byte-identical to the unchanged build on `data/inputs/{1,2,3,uniprot}.fa`, a synthetic set with long A and AC runs, 60 MB of mtb200 and 30 MB of CHM13, for v = 256 and 32 and p = 64 and 8. Timed runs on full mtb200 and CHM13 write to `lcpstats/tieproto.timing.log` in the notebook folder.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "7b49e67",
