@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.809599096Z",
-  "updated_at": "2026-12-03T08:14:34.291572711Z",
+  "updated_at": "2026-12-03T14:33:30.623547925Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "at": "2026-12-03T08:14:34.28039854Z",
       "author": "Jack Roddy/1192b73e",
       "text": "Built on the branch `turn-sort` as `par_merge`, behind the temporary variable `SUFR_PAR_MERGE`, the merge size above which it splits. `merge` now takes its two runs as separate slices, and `merge_sort` calls `par_merge`. A merge at or above the size splits the longer run at its middle suffix and finds that suffix's place in the other run by binary search with `suffix_less`, which compares in `merge`'s order. The two pairs then merge in parallel with `rayon::join`. Each right piece's first LCPs are set to 0, as at the start of any merge, and the output LCP at the seam comes from the text after the join. The per-thread `LcpCache` is borrowed only inside the sequential `merge`, never across a `join`.\n\nThe full suite passed with split sizes of 4, 8, 16, 64 and 1,024. At a split size of 2, `create` on the 1.2 MB repetitive input of `create_warns_of_rare_characters` overflowed a rayon thread's stack: splitting to pairs makes millions of tasks, and a thread blocked in `join` runs stolen ones on its own stack.\n\nThree interleaved runs per build at 48 threads on node 1's first 48 physical cores, 22-bit buckets, split size 65,536. Target-size partitions at T 256k, threshold 2M, largest first. Threaded buckets in key order. The 8 compared builds wrote bytes identical to dev's, and other users took under 1% of every run's thread time.\n\n| genome | build | wall median | wall range | sort | idle in sort |\n|---|---|---|---|---|---|\n| hg38 | target-size | 18.86 s | 18.08 to 20.15 s | 9.34 s | 6% |\n| hg38 | target-size, parallel merge | 18.29 s | 18.09 to 18.66 s | 8.86 s | 5% |\n| hg38 | threaded buckets | 18.94 s | 18.66 to 19.10 s | 9.28 s | 7% |\n| hg38 | threaded buckets, parallel merge | 19.30 s | 18.49 to 20.40 s | 9.64 s | 7% |\n| hs1 | target-size | 21.95 s | 21.78 to 24.43 s | 11.63 s | 24% |\n| hs1 | target-size, parallel merge | 21.19 s | 21.11 to 21.98 s | 10.95 s | 22% |\n| hs1 | threaded buckets | 22.00 s | 21.94 to 22.08 s | 11.28 s | 19% |\n| hs1 | threaded buckets, parallel merge | 21.69 s | 21.59 to 22.54 s | 10.87 s | 19% |\n\nDev took 31.62 s on hg38 and 36.91 s on hs1, one run each.\n\n- The parallel merge saves 0.3 to 0.8 s on hs1 for both designs, and 0.6 s on hg38 for target-size partitions. On hg38 with threaded buckets it is 0.4 s slower, within the spread.\n- hs1's idle time barely moves: 24% to 22% for target-size partitions, and 19% for threaded buckets either way. The serial top merges are not most of hs1's remaining idle time, contrary to the guess in sufr-34593c. Nobody has found what is.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "3a55ce99",
+      "at": "2026-12-03T14:33:30.623547095Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "With the gather arena and huge pages from sufr-749028, the parallel top merge no longer pays. In round 8 on that issue, with everything on huge pages and target-size partitions (22 bits, T 256k, P 2M, largest first), turning `SUFR_PAR_MERGE=65536` off cut hg38 from 16.97 to 16.40 s and hs1 from 18.26 to 17.42 s, medians of five clean interleaved runs. The sort phase fell from 9.28 to 8.70 s and from 10.60 to 9.68 s. The ranges overlap, but both genomes and both sort medians moved the same way. Round 9 checks it again with huge pages from code alone.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
