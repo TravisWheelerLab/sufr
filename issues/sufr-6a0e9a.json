@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.545815738Z",
-  "updated_at": "2026-12-03T06:23:07.907090927Z",
+  "updated_at": "2026-12-03T08:27:21.424704459Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -22,9 +22,10 @@
       "id": "3d430af2",
       "at": "2026-12-03T06:23:07.884832299Z",
       "author": "Jack Roddy/1192b73e",
-      "text": "Lower value since sufr-d217b7: partitions finer than T 256k did not shorten the sort at 22 or 24 bits, so making partitions finer than a bucket is no longer a goal. What remains for this idea is splitting the two or three buckets over the threshold, which hold 0.3 to 0.5% of suffixes on hg38 and hs1 and already get threads inside.",
+      "text": "Correction to an earlier note on this issue. Partitions finer than T 256k did not shorten the sort at 22 or 24 bits (sufr-d217b7), so splitting ordinary buckets finer is not the goal. Splitting the few large, slow buckets is. The diagnosis on sufr-34593c found hs1's turns set by GGAAT satellite partitions of 2 to 4M suffixes, about 90% of them in tie runs of 420,000 to 480,000, each sorted by one thread in about 1 s while the rest of the turn finishes in under 0.45 s. A split at sampled pivots cannot break a tie run, but it can divide such a partition into pieces of one or a few runs, each sorted by one thread. That would take hs1's slow partitions off the threaded path and keep target-size partitions at one thread per partition.",
       "commit": "f154a6b",
-      "branch": "turn-sort"
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T08:27:21.424704179Z"
     }
   ],
   "stamps": {
