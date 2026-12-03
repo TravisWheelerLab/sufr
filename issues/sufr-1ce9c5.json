@@ -15,7 +15,7 @@
   "lease_expires": "2026-12-02T23:15:39.210948779Z",
   "defer_until": null,
   "created_at": "2026-12-02T20:30:26.397497549Z",
-  "updated_at": "2026-12-03T01:00:49.30005744Z",
+  "updated_at": "2026-12-03T01:13:25.354511253Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -73,6 +73,14 @@
       "at": "2026-12-03T01:00:49.30005659Z",
       "author": "Jack Roddy/1192b73e",
       "text": "The three-way comparison, one run per build, at 32 threads on the first 32 physical cores of node 1 of the two-socket Intel Xeon Platinum 8568Y+, with memory on node 1. Jack chose single runs, with repeats only where noise is suspected. Before timing, the test suite passed with the variables unset and under `SUFR_TARGET=7 SUFR_PAR=20`, `SUFR_TARGET=1000 SUFR_PAR=1000000000` and `SUFR_PAR=0`. Every build below wrote bytes identical to dev's.\n\n| build | settings | hg38 | hs1 |\n|---|---|---|---|\n| dev `f154a6b` | | 34.7 s | 38.9 s |\n| dev's behaviour, new binary | `SUFR_PAR=10^12` | 33.6 s | 39.2 s |\n| prototype | `-n 100000000` | 27.7 s (1.25x) | 28.6 s (1.36x) |\n| target size 1M | `SUFR_TARGET=1000000 SUFR_PAR=2000000` | 26.1 s (1.33x) | 29.3 s (1.33x) |\n| target size 256k | `SUFR_TARGET=262144 SUFR_PAR=524288` | 27.6 s (1.26x) | 29.8 s (1.30x) |\n| target size 64k | `SUFR_TARGET=65536 SUFR_PAR=131072` | 26.6 s (1.30x) | 28.5 s (1.36x) |\n\nTimes are wall clock, and the speedups are against dev. Other users' processes took under 0.1% of each run's thread time on its cores and their siblings, except hs1 at 64k, where a VM took 1.8%.\n\n- The new binary with threads inside switched off matches dev to within 3%, so the variant's code adds no cost of its own.\n- The prototype and the target-size design at all three sizes beat dev by 1.25x to 1.36x and land within 2 s of each other on each genome. The order among them is not consistent: 256k is slowest on both genomes, 1M is fastest on hg38, and 64k is fastest on hs1. Single runs cannot separate them.\n- The target-size design matches the prototype while sorting every partition up to 2T on one thread, with threads inside only the buckets over 2T.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "1396091c",
+      "at": "2026-12-03T01:13:25.354510393Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The same six builds at 48 threads, one run each, on node 1's first 48 physical cores. Every build wrote bytes identical to dev's, and other users took under 0.1% of each run's thread time on its cores and their siblings.\n\n| build | hg38 | hs1 |\n|---|---|---|\n| dev `f154a6b` | 30.4 s | 36.3 s |\n| dev's behaviour, new binary | 31.2 s | 36.7 s |\n| prototype | 22.8 s (1.33x) | 24.4 s (1.49x) |\n| target size 1M, threads above 2M | 22.5 s (1.35x) | 25.2 s (1.44x) |\n| target size 256k, threads above 512k | 24.1 s (1.26x) | 25.6 s (1.41x) |\n| target size 64k, threads above 128k | 22.5 s (1.35x) | 24.6 s (1.47x) |\n\n- The designs still land within about 1.5 s of each other, apart from 256k. The fresh dev run confirms the 1.5x on hs1 from the single run before.\n- 256k is the slowest of the four on both genomes at both 32 and 48 threads. Nobody has looked at why.\n- With 16-bit buckets an average DNA bucket holds about 1.3M suffixes, since 3 billion suffixes fall into about 2,400 buckets. Below that size, `cut_to_target` makes most partitions a single bucket, and most of those exceed 2T and get threads inside. So 64k behaves like the prototype, and only the 1M run sorts most partitions on one thread, which is the design Jack described.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
