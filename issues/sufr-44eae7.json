@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T10:03:29.303236837Z",
+  "updated_at": "2026-12-03T10:24:36.133112495Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -23,6 +23,14 @@
       "at": "2026-12-03T10:03:29.303235601Z",
       "author": "Travis/a4ae5d97",
       "text": "Both schemes are in `libsufr/src/tie.rs` on `tie-sample-proto` (uncommitted), switched by `SUFR_TIE=dc|anchor` with `SUFR_TIE_V`, `SUFR_TIE_W`, `SUFR_TIE_P`. A tie run is sorted with `sort_unstable_by`: compare at most v bytes (cover) or up to the next anchor plus w (anchors), then compare sample ranks. Sample ranks come from sorting the first stretch of each sample and prefix doubling. The sample is skipped under a seed mask or `--write-lcp`. Output is byte-identical to the unchanged build on `data/inputs/{1,2,3,uniprot}.fa`, a synthetic set with long A and AC runs, 60 MB of mtb200 and 30 MB of CHM13, for v = 256 and 32 and p = 64 and 8. Timed runs on full mtb200 and CHM13 write to `lcpstats/tieproto.timing.log` in the notebook folder.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "d3dd53c8",
+      "at": "2026-12-03T10:24:36.1331111Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Cover dropped at Travis's direction, 2026-12-03; the branch holds anchors only, and sample ranking now re-sorts only the entries that still tie after naming. 32 threads, load average 30 to 110 from other users, outputs identical to the unchanged build. mtb200: unchanged 39.9 and 38.8 s; anchors one in 64: 10.2 s (sample 3.1 s); one in 128: 9.4 and 9.3 s (1.8 s); one in 256: 9.3 and 9.5 s (1.0 s). CHM13: unchanged 23.2 and 26.8 s; one in 64: 26.0 and 28.8 s (5.8 to 6.7 s); one in 128: 24.2 and 24.6 s (3.2 to 3.4 s); one in 256: 26.0 and 25.4 s (2.3 to 2.4 s). Before the ranking change CHM13 at one in 64 took 38 s with 17.5 s in the sample. Logs: `lcpstats/tieproto.timing.log` and `tieproto.timing2.log` in the notebook folder. Next: quiet-machine reruns, ecoli200 and the 2000-genome sets, and `--write-lcp`.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
