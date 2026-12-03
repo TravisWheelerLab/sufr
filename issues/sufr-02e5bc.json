@@ -1,0 +1,30 @@
+{
+  "id": "sufr-02e5bc",
+  "title": "The libsais comparison includes an LCP array",
+  "body": "`~/sufr_test/tools/sais_fasta.c` writes only the suffix array. It needs `libsais64_plcp_omp` and `libsais64_lcp_omp`. `lcpstats/lcpstats.cpp` in the notebook folder already calls the first. parallel-divsufsort appears to have no LCP function.",
+  "type": "task",
+  "status": "open",
+  "priority": 4,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.970222797Z",
+  "updated_at": "2026-12-03T09:42:54.970222797Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}
