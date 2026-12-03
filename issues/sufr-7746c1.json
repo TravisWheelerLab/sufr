@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.809599096Z",
-  "updated_at": "2026-12-03T14:33:30.623547925Z",
+  "updated_at": "2026-12-03T14:53:43.522147039Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -41,6 +41,14 @@
       "at": "2026-12-03T14:33:30.623547095Z",
       "author": "Jack Roddy/c6af7f55",
       "text": "With the gather arena and huge pages from sufr-749028, the parallel top merge no longer pays. In round 8 on that issue, with everything on huge pages and target-size partitions (22 bits, T 256k, P 2M, largest first), turning `SUFR_PAR_MERGE=65536` off cut hg38 from 16.97 to 16.40 s and hs1 from 18.26 to 17.42 s, medians of five clean interleaved runs. The sort phase fell from 9.28 to 8.70 s and from 10.60 to 9.68 s. The ranges overlap, but both genomes and both sort medians moved the same way. Round 9 checks it again with huge pages from code alone.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "617d40e8",
+      "at": "2026-12-03T14:53:43.522146309Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Round 9 on sufr-a59f39 ran target-size partitions with the arena and huge pages from sufr-9340e8 and without the parallel top merge: hg38 17.49 s and hs1 17.93 s, the fastest code-only builds of the night. With the merge on in round 8, the comparable builds were 0.6 to 0.8 s slower. The parallel top merge helped only while the buffers sat on 4 KB pages, so it is dropped. `par_merge` stays in `turn-sort-full.patch` beside the handoff, behind `SUFR_PAR_MERGE`, if a later layout brings the question back.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
