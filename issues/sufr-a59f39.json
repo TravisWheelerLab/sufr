@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.472144437Z",
-  "updated_at": "2026-12-03T06:23:07.873195831Z",
+  "updated_at": "2026-12-03T07:30:07.928897013Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -23,6 +23,14 @@
       "at": "2026-12-03T06:23:07.873195231Z",
       "author": "Jack Roddy/1192b73e",
       "text": "Evidence since this issue was filed, all at 48 threads with the default memory budget, 22-bit buckets and threshold 4M. With largest-first order (sufr-01c2c8), target-size partitions at T 256k beat threaded buckets over five interleaved runs: 18.7 s against 21.6 s on hg38 and 22.6 s against 23.3 s on hs1, medians. Later rounds put the same target-size build at 18.1 to 18.9 s on hg38 and 22.2 to 22.6 s on hs1, against 31.1 to 31.5 s and 36.5 to 37.2 s for dev. Partitions finer than T 256k did not pay at 22 or 24 bits (sufr-d217b7). Escaped DNA keys (sufr-4c4b36) helped hs1 and hurt hg38 and are set aside. Target-size partitions with largest first is the working design.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "38d455ad",
+      "at": "2026-12-03T07:30:07.928896113Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Head-to-head on equal terms: 22-bit buckets, one 32-bit histogram per thread, `partition_of` as `u32`, the default memory budget, 48 threads on node 1's first 48 physical cores, five interleaved runs each. Threaded buckets here is `SUFR_TARGET=0`, one partition per nonempty bucket, with threads inside every partition over 8,192 suffixes. Each turn's sort now logs the process's CPU time from `/proc/self/stat`. Idle is the turn's sort wall time minus CPU time over 48. Rayon's idle threads spin before they sleep, and that counts as CPU, so idle reads low for both designs. The tests passed with and without largest first. The compared builds wrote bytes identical to dev's. Other users took 1.55% of one target-size run on hg38 and under 0.5% of the rest.\n\n| genome | build | wall median | wall range | gather | sort | sort CPU | idle in sort |\n|---|---|---|---|---|---|---|---|\n| hg38 | target-size T 256k, P 4M, largest first | 18.82 s | 18.53 to 20.08 s | 2.93 s | 9.32 s | 424 thread-s | 0.48 s, 5% |\n| hg38 | threaded buckets, key order | 19.06 s | 18.85 to 19.65 s | 3.04 s | 9.47 s | 421 thread-s | 0.61 s, 6% |\n| hg38 | threaded buckets, largest first | 26.32 s | 26.13 to 26.64 s | 3.09 s | 16.75 s | 666 thread-s | 2.88 s, 17% |\n| hs1 | target-size T 256k, P 4M, largest first | 22.74 s | 22.33 to 23.49 s | 3.80 s | 12.65 s | 441 thread-s | 3.47 s, 27% |\n| hs1 | threaded buckets, key order | 21.97 s | 21.87 to 23.17 s | 4.40 s | 11.31 s | 435 thread-s | 2.14 s, 19% |\n| hs1 | threaded buckets, largest first | 29.74 s | 29.56 to 30.24 s | 4.02 s | 19.43 s | 693 thread-s | 4.96 s, 26% |\n\nDev took 31.58 s on hg38 and 36.45 s on hs1, one run each.\n\n- In its own best form each design is within the spread of the other: target-size partitions 1% faster on hg38, threaded buckets 3% faster on hs1.\n- The 13% hg38 lead in sufr-01c2c8 is gone. Threaded buckets then gathered in 4.20 s, and now in 3.04 s. Since then `partition_of` went from `usize` to `u32`, and the histograms to 32-bit counters. Threaded buckets looks up 16,000 to 20,000 partitions per build, so the smaller table plausibly helped it most. Nobody has confirmed that by isolating the change.\n- The largest-first queue in `turn-sort` makes threaded buckets far slower and burns about 245 more thread-seconds of CPU. Nearly every threaded-buckets partition takes the threaded path, and each of the 48 queue tasks blocks in nested `rayon::join` calls while the others are busy. Its fair form is key order. Target-size partitions threads only two or three partitions and does not hit this.\n- On hs1 both designs still idle a fifth to a quarter of the sort phase, more than on hg38. That matches the satellite partitions in sufr-34593c.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
