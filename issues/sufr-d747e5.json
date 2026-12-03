@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T11:27:25.096360801Z",
-  "updated_at": "2026-12-02T20:30:26.445529676Z",
+  "updated_at": "2026-12-03T08:27:21.52077918Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "884f3014",
+      "at": "2026-12-03T08:27:21.52077856Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "As filed, this holds two turns in memory at once. Every comparison in sufr-3b7426 keeps the memory budget at its default, since a larger budget speeds every approach and is already a runtime option. At a fixed budget, overlapping means turns of half the size and twice the gather scans, so the gain has to beat that cost.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "276640b",
