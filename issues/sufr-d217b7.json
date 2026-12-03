@@ -1,6 +1,6 @@
 {
   "id": "sufr-d217b7",
-  "title": "Do wider buckets or sampled boundaries cut partitions of more even size?",
+  "title": "Do wider buckets give target-size partitions fine enough to pay for their cost?",
   "body": "`Packing::bucket` in `libsufr/src/build.rs` takes the top `bits_per_char * chars_per_bucket` bits of a key, where `chars_per_bucket` is `BUCKET_BITS / bits_per_char` and `BUCKET_BITS` is 16. No commit records why 16. `cut_partitions` cannot split a bucket, so a partition that gets a bucket larger than its share is at least as large as that bucket. On DNA a bucket is 5 characters (sufr-c9a45e has the arithmetic).\n\n## Options\n\n- Wider buckets, 20 to 24 bits. On DNA, 24 bits is 8 characters.\n- Sampled boundaries. A partition is a contiguous range of 64-bit keys, so its edges need not fall on bucket edges. The build reads the keys of a sample of suffixes, puts partition edges at the sample's quantiles, and the count pass counts suffixes per partition. The gather scan finds a suffix's partition from a table on the top bits, plus a comparison of the key wherever a partition edge falls inside one table entry. The only unit that cannot be split is a run of equal keys.\n\n| option | cost |\n|---|---|\n| 20-bit buckets | count arrays 16 times larger: 8 MiB of `usize` per rayon fold, and the same for `partition_of` |\n| 24-bit buckets | 128 MiB per fold, of which DNA can use about 312,500 of 16.7M entries, since its 3 bits per character hold 5 symbols |\n| sampled boundaries | reads at random positions for the sample, and a key comparison in the gather scan for suffixes in a bucket that holds an edge |\n\nThe experiment reruns the measurement from sufr-c9a45e under each option and reports partition sizes, idle time and the time of the count pass.\n\n## Open\n\n- If sufr-1ce9c5 is accepted, partitions go away and this question narrows to how turns are cut. Turns are coarse, so 16 bits may be enough for them, except where one bucket exceeds the memory budget.",
   "type": "spike",
   "status": "open",
@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:12.821297085Z",
-  "updated_at": "2026-12-02T20:30:26.414408543Z",
+  "updated_at": "2026-12-03T03:22:00.494567441Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
