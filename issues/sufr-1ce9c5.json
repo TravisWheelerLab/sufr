@@ -15,7 +15,7 @@
   "lease_expires": "2026-12-02T23:15:39.210948779Z",
   "defer_until": null,
   "created_at": "2026-12-02T20:30:26.397497549Z",
-  "updated_at": "2026-12-03T00:43:40.053134166Z",
+  "updated_at": "2026-12-03T01:00:49.30005744Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -65,6 +65,14 @@
       "at": "2026-12-03T00:43:40.053133266Z",
       "author": "Jack Roddy/1192b73e",
       "text": "The target-size variant is written on the local branch `turn-sort`, still uncommitted, and builds with its tests. Two environment variables, read once in `SuffixArrayBuilder::build` and marked with a `TODO` as experiment-only, select the three builds of the planned comparison from one binary:\n\n- `SUFR_TARGET=T` cuts with a new `cut_to_target`: buckets packed greedily into partitions of at most T suffixes, with a bucket over T as a partition by itself. Unlike `cut_partitions`, it does not carry an oversized bucket's excess over to the partitions after it. Unset, the build uses `cut_partitions` and `-n`.\n- `SUFR_PAR=P` is the partition size above which `sort_partition` runs threads inside a partition, with the parallel key sort and `order_runs`. At or below P, the partition is sorted on one thread through a new `order_each_run`, which is the old run loop. Unset, P is 8,192.\n\n| build | settings |\n|---|---|\n| dev's behaviour | default `-n`, `SUFR_PAR` above any partition size |\n| prototype | `-n 100000000`, `SUFR_PAR` unset |\n| target size T | `SUFR_TARGET=T`, `SUFR_PAR` a multiple of T |\n\nThe test suite has not run on this code, since Jack allowed only builds on the local machine. Before any timing, the suite should run unset and under `SUFR_TARGET` and `SUFR_PAR` set small enough that `oracle.rs` reaches both cuts and both sort paths. The output bytes on hg38 should match dev's under each setting.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "5cca7d26",
+      "at": "2026-12-03T01:00:49.30005659Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The three-way comparison, one run per build, at 32 threads on the first 32 physical cores of node 1 of the two-socket Intel Xeon Platinum 8568Y+, with memory on node 1. Jack chose single runs, with repeats only where noise is suspected. Before timing, the test suite passed with the variables unset and under `SUFR_TARGET=7 SUFR_PAR=20`, `SUFR_TARGET=1000 SUFR_PAR=1000000000` and `SUFR_PAR=0`. Every build below wrote bytes identical to dev's.\n\n| build | settings | hg38 | hs1 |\n|---|---|---|---|\n| dev `f154a6b` | | 34.7 s | 38.9 s |\n| dev's behaviour, new binary | `SUFR_PAR=10^12` | 33.6 s | 39.2 s |\n| prototype | `-n 100000000` | 27.7 s (1.25x) | 28.6 s (1.36x) |\n| target size 1M | `SUFR_TARGET=1000000 SUFR_PAR=2000000` | 26.1 s (1.33x) | 29.3 s (1.33x) |\n| target size 256k | `SUFR_TARGET=262144 SUFR_PAR=524288` | 27.6 s (1.26x) | 29.8 s (1.30x) |\n| target size 64k | `SUFR_TARGET=65536 SUFR_PAR=131072` | 26.6 s (1.30x) | 28.5 s (1.36x) |\n\nTimes are wall clock, and the speedups are against dev. Other users' processes took under 0.1% of each run's thread time on its cores and their siblings, except hs1 at 64k, where a VM took 1.8%.\n\n- The new binary with threads inside switched off matches dev to within 3%, so the variant's code adds no cost of its own.\n- The prototype and the target-size design at all three sizes beat dev by 1.25x to 1.36x and land within 2 s of each other on each genome. The order among them is not consistent: 256k is slowest on both genomes, 1M is fastest on hg38, and 64k is fastest on hs1. Single runs cannot separate them.\n- The target-size design matches the prototype while sorting every partition up to 2T on one thread, with threads inside only the buckets over 2T.",
       "commit": "f154a6b",
       "branch": "turn-sort"
     }
