@@ -1,7 +1,7 @@
 {
   "id": "sufr-34593c",
   "title": "How can the build find partitions that are slow for one thread without being large?",
-  "body": "Target-size partitions give threads inside a partition only when it holds more than the threshold P suffixes. On hs1, the slowest partitions in the spike sufr-c9a45e were GGAAT-family 5-mers of ordinary size, with tie runs of 430,000 to 480,000 suffixes. Their merge sort of ties took about 8 times as long as their key sort. At 22 bits with P 4M, target-size partitions lost 2.1 s to threaded buckets on hs1, all in the sort phase.\n\n## Options\n\n- A tie measure in the count pass, such as how many suffixes share their key with the suffix before them. Partitions above some tie level get threads inside. It costs work on every suffix in the count pass.\n- A lower P. That moves target-size partitions toward threaded buckets.\n- The parallel top merge in sufr-7746c1, so a long tie run uses several threads.\n- Deeper keys for tie runs, sufr-37d67b.\n- Ordering a run of one repeated character from positions, sufr-57d0c6, which covers poly-A but not satellites.\n\n## Open\n\n- Which partitions are slow depends on how partitions are cut, so this waits until the partitioning is settled.",
+  "body": "Target-size partitions give threads inside a partition only when it holds more than the threshold P suffixes. On hs1, the slowest partitions in the spike sufr-c9a45e were GGAAT-family 5-mers of ordinary size, with tie runs of 430,000 to 480,000 suffixes. Their merge sort of ties took about 8 times as long as their key sort. At 22 bits with P 4M, target-size partitions lost 2.1 s to threaded buckets on hs1, all in the sort phase.\n\n## Options\n\n- A tie measure in the count pass, such as how many suffixes share their key with the suffix before them. Partitions above some tie level get threads inside. It costs work on every suffix in the count pass.\n- A lower P. That moves target-size partitions toward threaded buckets.\n- The parallel top merge in sufr-7746c1, so a long tie run uses several threads.\n- Ordering a run of one repeated character from positions, sufr-57d0c6, which covers poly-A but not satellites.\n\n## Open\n\n- Which partitions are slow depends on how partitions are cut, so this waits until the partitioning is settled.",
   "type": "spike",
   "status": "open",
   "priority": 3,
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.579890225Z",
-  "updated_at": "2026-12-03T03:22:00.579890225Z",
+  "updated_at": "2026-12-03T03:22:34.208387294Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
