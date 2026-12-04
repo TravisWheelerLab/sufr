@@ -117,6 +117,7 @@ Next, we pack the first characters of each suffix into a 64-bit key, using as fe
 With `--seed-mask`, the key holds only the mask's care positions.
 In a first pass, we count the suffixes in each bucket of leading characters.
 We sort each bucket by its keys and merge sort only the runs of suffixes whose keys are equal.
+When a bucket holds more than 8,192 suffixes, threads that are free share the work of sorting it.
 `--memory-budget` sets how many bytes of suffixes we hold in memory at once; if the suffixes need more, we scan the text once per budget.
 We write each sorted bucket straight to its place in the output file.
 

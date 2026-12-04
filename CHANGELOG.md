@@ -50,6 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from 5. Each thread counts into one histogram. In 0.8.0, rayon made a
   copy of the histogram for each piece of work that it split. The
   output is unchanged.
+- `sufr create` sorts a bucket of more than 8,192 suffixes with
+  `rayon::join`. Threads that finish their buckets take halves of a
+  large bucket. In 0.8.0, one thread sorted each partition. The
+  output is unchanged.
 
 ### Removed
 

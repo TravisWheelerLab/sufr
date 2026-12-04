@@ -257,6 +257,22 @@ fn table() -> Vec<Case> {
             });
         }
     }
+    // two runs of A, of 12,000 and 9,000, put about 21,000
+    // suffixes in one bucket. the bucket holds more than
+    // PAR_GRAIN_SIZE suffixes. order_runs splits it where
+    // the keys that hold only A end.
+    let a_runs = format!(
+        ">a\n{long}C{short}GT\n",
+        long = "A".repeat(12000),
+        short = "A".repeat(9000)
+    );
+    let a_runs: &'static str = Box::leak(a_runs.into_boxed_str());
+    cases.push(dna(a_runs));
+    cases.push(bytes(a_runs));
+    cases.push(Case {
+        mask: Some("101"),
+        ..dna(a_runs)
+    });
     // two runs of 1200 N with equal remaining lengths, whose LCP is
     // the run plus what follows it
     let n_runs = format!(

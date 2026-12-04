@@ -805,6 +805,13 @@ const BUCKET_BITS: u32 = 22;
 /// histograms are summed.
 const SUM_CHUNK: usize = 1 << 14;
 
+/// The most entries that one thread sorts or orders before the work
+/// splits across threads.
+//
+// TODO: nobody recorded why 8,192. merge_sort used it
+// first, for its nested join.
+const PAR_GRAIN_SIZE: usize = 1 << 13;
+
 /// The maximum number of windows that a mask can contain.
 const MAX_WINDOWS: usize = 4;
 
@@ -1347,14 +1354,66 @@ fn sort_bucket<W: Int, S: KeyScheme>(
     keys: Vec<u64>,
     lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
 ) -> (Vec<W>, Vec<W>) {
-    let len = suffixes.len();
-    let mut keyed: Vec<(u64, W)> = keys.into_iter().zip(suffixes).collect();
-    keyed.sort_unstable_by_key(|&(key, _)| key);
-    let mut sa: Vec<W> = keyed.iter().map(|&(_, s)| s).collect();
-    let mut lcp = vec![W::default(); len];
+    // with_min_len keeps a short bucket on one thread. rayon's
+    // sort also sorts slices of 2,000 or fewer on one thread.
+    let mut keyed: Vec<(u64, W)> = keys
+        .into_par_iter()
+        .zip(suffixes)
+        .with_min_len(PAR_GRAIN_SIZE)
+        .collect();
+    // par_sort_unstable_by_key divides through
+    // rayon::join too, as order_runs does
+    keyed.par_sort_unstable_by_key(|&(key, _)| key);
+    let mut sa: Vec<W> = keyed
+        .par_iter()
+        .with_min_len(PAR_GRAIN_SIZE)
+        .map(|&(_, suffix)| suffix)
+        .collect();
+    let mut lcp = vec![W::default(); sa.len()];
+    order_runs(text, scheme, &keyed, &mut sa, &mut lcp, lcp_cache);
+    (sa, lcp)
+}
+
+/// Order each run of equal keys in `keyed` by `scheme`, and fill `lcp`.
+/// A slice longer than `PAR_GRAIN_SIZE` splits at a change of key near
+/// its middle. rayon::join may order the two halves on two threads.
+fn order_runs<W: Int, S: KeyScheme>(
+    text: &[u8],
+    scheme: &S,
+    keyed: &[(u64, W)],
+    sa: &mut [W],
+    lcp: &mut [W],
+    lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
+) {
+    if let Some(mid) = split_point(keyed) {
+        let (keyed_l, keyed_r) = keyed.split_at(mid);
+        let (sa_l, sa_r) = sa.split_at_mut(mid);
+        let (lcp_l, lcp_r) = lcp.split_at_mut(mid);
+        // rayon::join pushes the right half onto this
+        // thread's queue of jobs and orders the left half
+        // here. an idle thread can steal the right half and
+        // order it at the same time. if no thread is idle,
+        // this thread orders the right half after the left.
+        // a thief takes the oldest job in a queue, which in
+        // this recursion is the largest waiting half. the
+        // work of a large bucket thus moves to threads as
+        // they become free.
+        rayon::join(
+            || order_runs(text, scheme, keyed_l, sa_l, lcp_l, lcp_cache),
+            || order_runs(text, scheme, keyed_r, sa_r, lcp_r, lcp_cache),
+        );
+        // the right half leaves its first LCP at 0. the
+        // keys differ at the split, so they give that LCP.
+        lcp[mid] = W::from_usize(
+            scheme
+                .packing()
+                .shared_chars(keyed[mid - 1].0, keyed[mid].0),
+        );
+        return;
+    }
     let mut run = 0;
-    for i in 1..=len {
-        if i < len && keyed[i].0 == keyed[run].0 {
+    for i in 1..=keyed.len() {
+        if i < keyed.len() && keyed[i].0 == keyed[run].0 {
             continue;
         }
         if i - run > 1 {
@@ -1370,7 +1429,23 @@ fn sort_bucket<W: Int, S: KeyScheme>(
         }
         run = i;
     }
-    (sa, lcp)
+}
+
+/// Find a change of key near the middle of `keyed`. The result is
+/// `None` when `keyed` holds `PAR_GRAIN_SIZE` or fewer entries, or
+/// only one key.
+fn split_point<W>(keyed: &[(u64, W)]) -> Option<usize> {
+    if keyed.len() <= PAR_GRAIN_SIZE {
+        return None;
+    }
+    let middle = keyed.len() / 2;
+    let key = keyed[middle].0;
+    let after = middle + keyed[middle..].partition_point(|&(k, _)| k == key);
+    if after < keyed.len() {
+        return Some(after);
+    }
+    let before = keyed[..middle].partition_point(|&(k, _)| k < key);
+    (before > 0).then_some(before)
 }
 
 /// Sort the suffixes in `out` with their LCPs, using `work`, which
@@ -1387,7 +1462,6 @@ fn merge_sort<W: Int>(
     if n == 1 {
         out_lcp[0] = W::default();
     } else {
-        const NESTED_PAR_GRAIN_SIZE: usize = 1 << 13;
         let mid = n / 2;
         let (work_sa_l, work_sa_r) = work_sa.split_at_mut(mid);
         let (work_lcp_l, work_lcp_r) = work_lcp.split_at_mut(mid);
@@ -1396,7 +1470,7 @@ fn merge_sort<W: Int>(
 
         // each half is sorted into `work`, swapping the
         // roles, so the merge below reads `work`
-        if mid < NESTED_PAR_GRAIN_SIZE {
+        if mid < PAR_GRAIN_SIZE {
             merge_sort(text, out_sa_l, out_lcp_l, work_sa_l, work_lcp_l, lcp_cache);
             merge_sort(text, out_sa_r, out_lcp_r, work_sa_r, work_lcp_r, lcp_cache);
         } else {
