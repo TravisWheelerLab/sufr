@@ -241,7 +241,10 @@ impl SuffixArrayBuilder {
             warn!("{warning}");
         }
         let keep = keep_table(self.starts.as_deref());
-        let packing = Packing::from_occupancy(counts.map(|count| count > 0));
+        let packing = Packing::from_occupancy(
+            counts.map(|count| count > 0),
+            bucket_bits(text.len()),
+        );
         match &self.seed_mask {
             None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
             Some(mask) => {
@@ -784,7 +787,7 @@ fn read_sequence_file(
 /// The suffixes one task of a pass over the text takes.
 const CHUNK_SIZE: usize = 1 << 19;
 
-/// The number of bits in a bucket number.
+/// The number of bits in a bucket number for a text of `len` bytes.
 //
 // when the build wrote each bucket to a file, 16 bits
 // kept the number of files manageable. the build no
@@ -796,10 +799,27 @@ const CHUNK_SIZE: usize = 1 << 19;
 // smaller buckets are usually easier to balance across
 // the threads of the sort.
 //
+// each thread keeps a histogram with one counter per
+// bucket number. on a small text, most counters stay
+// empty, and the histograms can cost more than the
+// sort. so the width gives about one bucket number for
+// every 512 bytes of text, from 16 bits to 22 bits:
+//
+//   bits = log2(len) - 9, rounded down
+//
 // in a round on hg38 and hs1 at 48 threads, 24-bit
 // buckets were no faster than 22-bit buckets. the count
 // and gather passes took 0.2 to 0.9 s longer at 24 bits.
-const BUCKET_BITS: u32 = 22;
+fn bucket_bits(len: usize) -> u32 {
+    let bits = len.max(1).ilog2().saturating_sub(9);
+    bits.clamp(MIN_BUCKET_BITS, MAX_BUCKET_BITS)
+}
+
+/// The fewest bits in a bucket number.
+const MIN_BUCKET_BITS: u32 = 16;
+
+/// The most bits in a bucket number.
+const MAX_BUCKET_BITS: u32 = 22;
 
 /// The number of buckets each task adds up when the
 /// histograms are summed.
@@ -839,7 +859,7 @@ pub(super) struct Packing {
     /// The number of characters in a bucket number. These characters are
     /// the first characters of the key.
     //
-    //   BUCKET_BITS / bits_per_char, rounded down
+    //   bucket_bits / bits_per_char, rounded down
     chars_per_bucket: usize,
 
     /// The number of low bits in a key that do not contain a character.
@@ -849,8 +869,9 @@ pub(super) struct Packing {
 }
 
 impl Packing {
-    /// The packing for a text whose bytes `occupancy` marks.
-    pub(super) fn from_occupancy(occupancy: [bool; 256]) -> Self {
+    /// The packing for a text whose bytes `occupancy` marks, with
+    /// bucket numbers of at most `bucket_bits` bits.
+    pub(super) fn from_occupancy(occupancy: [bool; 256], bucket_bits: u32) -> Self {
         let mut rank = [0u8; 256];
         let mut distinct: usize = 0;
         for (c, &seen) in occupancy.iter().enumerate() {
@@ -861,7 +882,7 @@ impl Packing {
         }
         let bits_per_char = bits_per_char(distinct);
         let chars_per_key = 64 / bits_per_char as usize;
-        let chars_per_bucket = (BUCKET_BITS / bits_per_char) as usize;
+        let chars_per_bucket = (bucket_bits / bits_per_char) as usize;
         let key_pad_bits = 64 - bits_per_char * chars_per_key as u32;
         info!(
             "{distinct} distinct bytes at {bits_per_char} bits: \
@@ -1636,9 +1657,10 @@ fn find_lcp(
 #[cfg(test)]
 mod test {
     use super::{
-        allowed_table, counting_sort, find_lcp, keep_table, normalize, partitions,
-        rare_bytes, rare_warning, read_sequence_file, KeyScheme, MaskedKeys, Packing,
-        SuffixArrayBuilder, AMINO_ACID_CODES, NUCLEOTIDE_CODES, STOP_CODE,
+        allowed_table, bucket_bits, counting_sort, find_lcp, keep_table, normalize,
+        partitions, rare_bytes, rare_warning, read_sequence_file, KeyScheme,
+        MaskedKeys, Packing, SuffixArrayBuilder, AMINO_ACID_CODES, MAX_BUCKET_BITS,
+        NUCLEOTIDE_CODES, STOP_CODE,
     };
     use crate::{
         error::BuildError,
@@ -1967,7 +1989,7 @@ mod test {
         for &b in text {
             occupancy[b as usize] = true;
         }
-        Packing::from_occupancy(occupancy)
+        Packing::from_occupancy(occupancy, MAX_BUCKET_BITS)
     }
 
     /// `ranks` packed from the top of a u64 at `bits` each.
@@ -2108,6 +2130,17 @@ mod test {
         let d = packed(&[1, 2, 3, 5], 3);
         assert_eq!(packing.shared_chars(c, d), 3);
         assert_eq!(packing.shared_chars(a, packing.key_at(text, 8)), 0);
+    }
+
+    #[test]
+    fn test_bucket_bits() {
+        assert_eq!(bucket_bits(0), 16);
+        assert_eq!(bucket_bits(1), 16);
+        assert_eq!(bucket_bits(32 << 20), 16);
+        assert_eq!(bucket_bits(64 << 20), 17);
+        assert_eq!(bucket_bits((2 << 30) - 1), 21);
+        assert_eq!(bucket_bits(2 << 30), 22);
+        assert_eq!(bucket_bits(1 << 40), 22);
     }
 
     #[test]

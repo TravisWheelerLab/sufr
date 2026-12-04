@@ -127,16 +127,16 @@ We pass `--write-lcp` here so that the `list` example below can show LCP values:
 
 ```
 $ sufr create -t 4 --log info --write-lcp data/inputs/1.fa --dna
-[2026-12-04T07:15:15Z INFO  sufr] Using 4 threads
-[2026-12-04T07:15:15Z INFO  libsufr::build] Read input of len 11 in 22.72µs
-[2026-12-04T07:15:15Z INFO  libsufr::build] Normalized the text in 5.41µs
-[2026-12-04T07:15:15Z INFO  libsufr::build] 6 distinct bytes at 3 bits: 21-character keys, 7-character buckets
-[2026-12-04T07:15:15Z INFO  libsufr::build] Counted 9 suffixes in 9 of 2097152 buckets in 2.321602ms
-[2026-12-04T07:15:15Z INFO  libsufr::build] Gathered 1 suffixes from 1 buckets in 36.21µs
-[2026-12-04T07:15:15Z INFO  libsufr::build] Sorted 1 buckets in 3.889µs
+[2026-12-04T08:31:33Z INFO  sufr] Using 4 threads
+[2026-12-04T08:31:33Z INFO  libsufr::build] Read input of len 11 in 33.94µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Normalized the text in 3.09µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] 6 distinct bytes at 3 bits: 21-character keys, 5-character buckets
+[2026-12-04T08:31:33Z INFO  libsufr::build] Counted 9 suffixes in 9 of 32768 buckets in 109.98µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Gathered 1 suffixes from 1 buckets in 12.44µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Sorted 1 buckets in 3.141µs
 ...
-[2026-12-04T07:15:15Z INFO  libsufr::build] Wrote suffix array to '1.sufr' in 1.049778ms
-[2026-12-04T07:15:15Z INFO  sufr] Wrote 196 bytes to '1.sufr' in 3.625646ms
+[2026-12-04T08:31:33Z INFO  libsufr::build] Wrote suffix array to '1.sufr' in 947.701µs
+[2026-12-04T08:31:33Z INFO  sufr] Wrote 196 bytes to '1.sufr' in 1.229042ms
 ```
 
 ### Summarize a sufr file
