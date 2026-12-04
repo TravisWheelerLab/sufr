@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-04T10:11:22.44179352Z",
-  "updated_at": "2026-12-04T10:11:22.44179352Z",
+  "updated_at": "2026-12-04T10:11:37.806528134Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "70306c01",
+      "at": "2026-12-04T10:11:37.806527194Z",
+      "author": "Jack Roddy/03ebacac",
+      "text": "In read_sequence_file, an unnamed record takes the name n + 2, where n counts from zero. Ken's needletail loop in 3acd239 added one to a count that already started at one. The libsail reader kept those names. The fix is n + 1, the record's 1-based number.\n\nThe fix moves the .sufr bytes for any input with an unnamed record. It also moves the names that locate and extract print. Jack chose on 2026-12-04 to wait until the project is ready for that output change. A TODO marks the line.",
+      "commit": "1d6cf32",
+      "branch": "libsail-reader"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "1d6cf32",
