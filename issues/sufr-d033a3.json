@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T19:12:18.822084982Z",
-  "updated_at": "2026-12-04T09:09:10.077037855Z",
+  "updated_at": "2026-12-04T09:09:23.907234775Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -22,9 +22,10 @@
       "id": "7fafa59f",
       "at": "2026-12-04T09:09:10.077037025Z",
       "author": "Jack Roddy/0bf458eb",
-      "text": "`af03f8f` on `bucket-partitions` sets the bucket width from the length of the text. A text of 32 MiB or less builds at 16 bits, as on dev. On the suite, the branch is now 0 to 12% slower than dev on each row, and it uses the same memory. Before that commit, protein took 2.2 times as long as on dev. This issue can close once PR #23 merges.",
+      "text": "`af03f8f` on `bucket-partitions` sets the bucket width from the length of the text. A text of 32 MiB or less builds at 16 bits, as on dev. On the suite, the branch is now 0 to 12% slower than dev on each row. It uses the same memory as dev. Before that commit, protein took 2.2 times as long as on dev. This issue can close once PR #23 merges.",
       "commit": "af03f8f",
-      "branch": "bucket-steps"
+      "branch": "bucket-steps",
+      "edited_at": "2026-12-04T09:09:23.907234365Z"
     }
   ],
   "stamps": {
