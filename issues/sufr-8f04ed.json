@@ -15,11 +15,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T09:42:54.504418205Z",
-  "updated_at": "2026-12-03T09:42:54.504418205Z",
+  "updated_at": "2026-12-04T11:16:52.554924083Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "5ccc7b0f",
+      "at": "2026-12-04T11:16:52.554922358Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Possibly related, found 2026-12-04 on the anchor prototype: `create` takes about 8 s longer on CHM13 when its output file already exists (0.5 s against 8.4 s between the build's last log line and exit, same binary). See the note of this date on `sufr-44eae7`. The slow append runs here were recorded with no output file present, so this may not be the same effect; check whether those runs' extra time also falls after the last write.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "8fe6daa",
