@@ -11,10 +11,13 @@ use std::{
     cell::RefCell,
     cmp::{max, Ordering},
     fs::File,
-    io, mem,
+    io,
+    marker::PhantomData,
+    mem,
     ops::Range,
     path::Path,
-    sync::{Mutex, PoisonError},
+    ptr, slice,
+    sync::atomic::{AtomicUsize, Ordering::Relaxed},
     time::Instant,
 };
 use thread_local::ThreadLocal;
@@ -366,20 +369,26 @@ impl SuffixArrayBuilder {
 
         let per_suffix = mem::size_of::<W>() + mem::size_of::<u64>();
         let budget = self.memory_budget.unwrap_or(text.len());
+        let partitions = partitions(&ranges, budget / per_suffix);
+        let largest = partitions
+            .iter()
+            .map(|p| ranges[p.end - 1].end - ranges[p.start].start)
+            .max()
+            .unwrap_or(0);
+        // one buffer for every partition. vectors made
+        // fresh for each bucket of each partition cost
+        // about 20 s more kernel time on hs1 at 48
+        // threads, to map new pages
+        let mut buffer = GatherBuffer::<W>::new(largest);
         let mut first_suffixes = vec![];
         let mut last_suffixes = vec![];
-        for partition in partitions(&ranges, budget / per_suffix) {
+        for partition in partitions {
             let now = Instant::now();
             let first = partition.start;
             let count = partition.len();
             let lo = buckets[first];
             let width = buckets[partition.end - 1] + 1 - lo;
-            let gathered: Vec<Mutex<(Vec<W>, Vec<u64>)>> = partition
-                .map(|i| {
-                    let len = ranges[i].len();
-                    Mutex::new((Vec::with_capacity(len), Vec::with_capacity(len)))
-                })
-                .collect();
+            let slots = buffer.slots(ranges[partition].iter().map(Range::len));
 
             // for_each_init allocates the buffers once for
             // each rayon job. a job can hold many chunks.
@@ -419,23 +428,13 @@ impl SuffixArrayBuilder {
                         for (i, run) in starts.windows(2).enumerate() {
                             let run = run[0]..run[1];
                             if !run.is_empty() {
-                                // the lock is poisoned only when the closure
-                                // panicked on another chunk. rayon then
-                                // resumes that panic.
-                                let mut g = gathered[i]
-                                    .lock()
-                                    .unwrap_or_else(PoisonError::into_inner);
-                                g.0.extend_from_slice(&suffixes[run.clone()]);
-                                g.1.extend_from_slice(&keys[run]);
+                                slots.put(i, &suffixes[run.clone()], &keys[run]);
                             }
                         }
                     },
                 );
 
-            let gathered: Vec<_> = gathered
-                .into_iter()
-                .map(|g| g.into_inner().unwrap_or_else(PoisonError::into_inner))
-                .collect();
+            let gathered = slots.into_buckets();
             info!(
                 "Gathered {} suffixes from {count} buckets in {:?}",
                 gathered.iter().map(|g| g.0.len()).sum::<usize>(),
@@ -1454,6 +1453,130 @@ fn partitions(ranges: &[Range<usize>], max_suffixes: usize) -> Vec<Range<usize>>
     partitions
 }
 
+/// The suffixes and keys that every partition gathers into.
+struct GatherBuffer<W> {
+    suffixes: Vec<W>,
+    keys: Vec<u64>,
+}
+
+impl<W: Int> GatherBuffer<W> {
+    /// A buffer of `len` suffixes and keys.
+    fn new(len: usize) -> Self {
+        GatherBuffer {
+            suffixes: vec![W::default(); len],
+            keys: vec![0; len],
+        }
+    }
+
+    /// Lay out buckets of `lens` suffixes each, back to back from the
+    /// buffer's start, for threads to fill at once.
+    ///
+    /// # Panics
+    ///
+    /// If the buckets do not fit in the buffer.
+    fn slots(&mut self, lens: impl IntoIterator<Item = usize>) -> BucketSlots<'_, W> {
+        let mut bounds = vec![0];
+        let mut end = 0usize;
+        for len in lens {
+            end = end
+                .checked_add(len)
+                .filter(|&end| end <= self.suffixes.len())
+                .expect("the buckets fit in the buffer");
+            bounds.push(end);
+        }
+        let cursors = bounds[..bounds.len() - 1]
+            .iter()
+            .map(|&start| AtomicUsize::new(start))
+            .collect();
+        BucketSlots {
+            suffixes: self.suffixes.as_mut_ptr(),
+            keys: self.keys.as_mut_ptr(),
+            bounds,
+            cursors,
+            _buffer: PhantomData,
+        }
+    }
+}
+
+/// A gather buffer laid out in buckets, which threads fill through
+/// [`BucketSlots::put`].
+struct BucketSlots<'a, W> {
+    suffixes: *mut W,
+    keys: *mut u64,
+
+    /// The offsets that start each bucket, then the end of the last.
+    bounds: Vec<usize>,
+
+    /// The next free slot in each bucket.
+    cursors: Vec<AtomicUsize>,
+    _buffer: PhantomData<&'a mut GatherBuffer<W>>,
+}
+
+// SAFETY: put writes only the slots it claims from a cursor, which no
+// other put claims, and nothing reads the buffer until into_buckets
+// takes the slots by value
+unsafe impl<W: Send> Sync for BucketSlots<'_, W> {}
+
+impl<'a, W: Int> BucketSlots<'a, W> {
+    /// Copy `suffixes` and `keys` into the next free slots of bucket
+    /// `bucket`.
+    ///
+    /// # Panics
+    ///
+    /// If `suffixes` and `keys` differ in length, or the bucket has
+    /// fewer free slots than they hold.
+    fn put(&self, bucket: usize, suffixes: &[W], keys: &[u64]) {
+        assert_eq!(suffixes.len(), keys.len());
+        let len = suffixes.len();
+        let end = self.bounds[bucket + 1];
+
+        // a compare and swap rather than fetch_add, so a cursor never
+        // moves past its bucket's end and cannot wrap around to slots
+        // another put has claimed
+        let at = self.cursors[bucket]
+            .fetch_update(Relaxed, Relaxed, |at| {
+                at.checked_add(len).filter(|&next| next <= end)
+            })
+            .unwrap_or_else(|_| {
+                panic!("bucket {bucket} has no room for {len} more suffixes")
+            });
+
+        // SAFETY: at..at + len lies inside the bucket, which lies inside
+        // the buffer, and the cursor has given these slots to no other put
+        unsafe {
+            ptr::copy_nonoverlapping(suffixes.as_ptr(), self.suffixes.add(at), len);
+            ptr::copy_nonoverlapping(keys.as_ptr(), self.keys.add(at), len);
+        }
+    }
+
+    /// The suffixes and keys of each bucket.
+    ///
+    /// # Panics
+    ///
+    /// If a bucket is not full.
+    fn into_buckets(self) -> Vec<(&'a [W], &'a [u64])> {
+        self.bounds
+            .windows(2)
+            .zip(&self.cursors)
+            .enumerate()
+            .map(|(bucket, (bounds, cursor))| {
+                let (start, end) = (bounds[0], bounds[1]);
+                assert_eq!(cursor.load(Relaxed), end, "bucket {bucket} is not full");
+
+                // SAFETY: start..end lies inside the buffer, which the
+                // slots borrow for 'a, and with self taken by value no
+                // put can write it again
+                unsafe {
+                    (
+                        slice::from_raw_parts(self.suffixes.add(start), end - start),
+                        slice::from_raw_parts(self.keys.add(start), end - start),
+                    )
+                }
+            })
+            .collect()
+    }
+}
+
 /// `values` in the order of `key(i)` for each index `i`, every key
 /// below `num_keys`, and where each key's run starts, with one more
 /// entry for the end.
@@ -1485,15 +1608,16 @@ pub(super) fn counting_sort<T: Copy + Default>(
 fn sort_bucket<W: Int, S: KeyScheme>(
     text: &[u8],
     scheme: &S,
-    suffixes: Vec<W>,
-    keys: Vec<u64>,
+    suffixes: &[W],
+    keys: &[u64],
     lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
 ) -> (Vec<W>, Vec<W>) {
     // with_min_len keeps a short bucket on one thread. rayon's
     // sort also sorts slices of 2,000 or fewer on one thread.
     let mut keyed: Vec<(u64, W)> = keys
-        .into_par_iter()
-        .zip(suffixes)
+        .par_iter()
+        .copied()
+        .zip(suffixes.par_iter().copied())
         .with_min_len(PAR_GRAIN_SIZE)
         .collect();
     // par_sort_unstable_by_key divides through
@@ -1772,9 +1896,9 @@ fn find_lcp(
 mod test {
     use super::{
         allowed_table, bucket_bits, counting_sort, find_lcp, keep_table, normalize,
-        partitions, rare_bytes, rare_warning, read_sequence_file, KeyScheme,
-        MaskedKeys, Packing, SuffixArrayBuilder, AMINO_ACID_CODES, MAX_BUCKET_BITS,
-        NUCLEOTIDE_CODES, STOP_CODE,
+        partitions, rare_bytes, rare_warning, read_sequence_file, GatherBuffer,
+        KeyScheme, MaskedKeys, Packing, SuffixArrayBuilder, AMINO_ACID_CODES,
+        MAX_BUCKET_BITS, NUCLEOTIDE_CODES, STOP_CODE,
     };
     use crate::{
         error::BuildError,
@@ -2327,6 +2451,62 @@ mod test {
         let (ordered, starts) = counting_sort(&[10u32, 11, 12, 13, 14], 4, |i| keys[i]);
         assert_eq!(ordered, [11, 14, 13, 10, 12]);
         assert_eq!(starts, [0, 2, 3, 5, 5]);
+    }
+
+    #[test]
+    fn test_gather_buffer_filled_by_threads() {
+        let mut buffer = GatherBuffer::<u32>::new(10);
+
+        // twice, so the second fill reuses the buffer
+        for _ in 0..2 {
+            let slots = buffer.slots([4, 0, 6]);
+            std::thread::scope(|scope| {
+                for t in 0..2u32 {
+                    let slots = &slots;
+                    scope.spawn(move || {
+                        slots.put(0, &[t, t], &[0, 0]);
+                        slots.put(2, &[t, t, t], &[2, 2, 2]);
+                    });
+                }
+            });
+
+            // the threads' puts land in either order
+            let buckets: Vec<(Vec<u32>, Vec<u64>)> = slots
+                .into_buckets()
+                .into_iter()
+                .map(|(suffixes, keys)| {
+                    let mut suffixes = suffixes.to_vec();
+                    suffixes.sort();
+                    (suffixes, keys.to_vec())
+                })
+                .collect();
+            assert_eq!(
+                buckets,
+                [
+                    (vec![0, 0, 1, 1], vec![0, 0, 0, 0]),
+                    (vec![], vec![]),
+                    (vec![0, 0, 0, 1, 1, 1], vec![2, 2, 2, 2, 2, 2]),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "bucket 0 has no room for 3 more suffixes")]
+    fn test_gather_buffer_put_past_bucket() {
+        let mut buffer = GatherBuffer::<u32>::new(4);
+        let slots = buffer.slots([2, 2]);
+        slots.put(0, &[0, 0, 0], &[0, 0, 0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "bucket 1 is not full")]
+    fn test_gather_buffer_bucket_left_short() {
+        let mut buffer = GatherBuffer::<u32>::new(4);
+        let slots = buffer.slots([2, 2]);
+        slots.put(0, &[0, 0], &[0, 0]);
+        slots.put(1, &[0], &[0]);
+        slots.into_buckets();
     }
 
     #[test]
