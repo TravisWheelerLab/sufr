@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T11:16:52.512892987Z",
+  "updated_at": "2026-12-04T11:37:54.4051917Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -103,6 +103,14 @@
       "at": "2026-12-04T11:16:52.512891026Z",
       "author": "Travis/a4ae5d97",
       "text": "Benchmark artefact found 2026-12-04: a build that overwrites an existing output file pays several seconds after the suffix array is written. CHM13, unchanged build, same binary: output file absent, 27.1 s with 0.5 s after the last log line of the build; output file present from the run before, 36.5 s with 8.4 s there. Nothing in `create` renames or syncs, so the time is in closing the file; my guess, not checked, is ext4 flushing a file that was truncated and rewritten (`auto_da_alloc`). Timing batches 4 to 10 (`tieproto.timing4` to `timing10`) wrote to fixed file names without deleting them first, so every wall time in them carries this, and a faster build leaves more to flush. Batches 1 to 3 deleted outputs first. In the phase logs for CHM13 the sort itself takes 19.1 to 19.7 s unchanged and 16.2 s with anchors, and the sample 3.8 to 4.0 s. `tieproto.timing11.fresh.log` repeats the final batch with outputs deleted before each build.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "549a9b95",
+      "at": "2026-12-04T11:37:54.405188389Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Final batch with each output deleted before its build (`lcpstats/tieproto.timing11.fresh.log`), 32 threads, load 11 to 30, anchors forced on, one in 128, every output identical. hg38 without `--dna`: unchanged 67.9, 69.0, 70.2 s; anchors 34.0, 34.3, 34.8 s. hg38 `--dna`: 25.9, 26.3, 26.4 s; anchors 28.2, 27.8, 28.1 s. CHM13: 27.4, 26.7, 26.5 s; anchors 27.9, 28.1, 28.3 s. mtb200: 57.5, 55.8, 56.6 s; anchors 10.9, 11.1, 11.0 s. ecoli200: 33.9, 32.9 s; anchors 13.6, 13.3 s. mtb200 with 96 stray letters: 63.1 s; 20.5 s. CHM13 with 60 stray letters: 50.9 s; 49.5 s. Sample 4.0 to 4.2 s on the human genomes, 2.2 s on the 200-genome sets. Peak memory up 0.1 to 1.3 GB. So a single genome loses 1.2 to 1.8 s (4 to 7%) with anchors always on: the sample costs about 4 s and the sort gets back about 3. Open choice: always on; or the skip test (0.85 s to decide) with the run-length ordering kept independent of the sample so hg38 without `--dna` keeps its gain; or a cheaper sample.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
