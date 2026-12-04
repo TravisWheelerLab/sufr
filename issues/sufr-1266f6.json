@@ -15,11 +15,20 @@
   "lease_expires": "2026-12-04T10:19:40.073238615Z",
   "defer_until": null,
   "created_at": "2026-11-20T00:16:32.519223683Z",
-  "updated_at": "2026-12-04T10:04:40.073238615Z",
+  "updated_at": "2026-12-04T10:04:40.085188705Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "53488d47",
+      "at": "2026-12-04T10:04:40.085188015Z",
+      "author": "Jack Roddy/03ebacac",
+      "text": "Jack decided on 2026-12-04 that sufr and libsail keep one whitespace contract across the crate boundary. A sequence drops every ASCII whitespace byte, as libsail's lengths do. For now sufr copies with its own function. Jack will decide later how libsail exports the copy. sail-56ab6e dropped an earlier proposal for that export. sufr refuses an empty input, as needletail did.",
+      "commit": "50aff5d",
+      "branch": "libsail-reader"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "57d1235",
