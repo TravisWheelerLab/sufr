@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T20:34:50.456556519Z",
+  "updated_at": "2026-12-04T20:39:52.36345124Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -151,6 +151,14 @@
       "at": "2026-12-04T20:34:50.45655259Z",
       "author": "Travis/a4ae5d97",
       "text": "#23 (`bucket-partitions`) merged into `dev` as `611e4bf` on 2026-12-04 and #20 was closed, so `anchor-ties` (`9d80ba9`, on #21's head) sits on a superseded base. The pushed branch is untouched. Local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` is `origin/dev` with the same change applied and not committed: only `README.md` and `CHANGELOG.md` conflicted (resolved; the entries of #20 and #21 are left out), `build.rs` merged cleanly, and `libsufr/tests/anchors.rs` no longer calls `with_num_partitions`, which #23 removed. The patch is also saved as `anchor-on-dev.patch` in the session scratchpad. There: `cargo test --release` passes; `cargo test` passes except for the flaky `sufr-d206df`, which plain `dev` shows too; clippy has only `dev`'s two warnings; fmt clean. The timings in the commit message and CHANGELOG are against `7b49e67` and must be measured again against `611e4bf`: running, `lcpstats/dev.timing1.log`, script `/data/sufr-bench/tieproto/dev_bench.sh`, binaries `sufr-dev-611e4bf` and `sufr-anchors-dev` beside it. Travis dropped the e-mail to Richard on 2026-12-04.",
+      "commit": "611e4bf",
+      "branch": "anchor-ties-on-dev"
+    },
+    {
+      "id": "a7276a59",
+      "at": "2026-12-04T20:39:52.363445582Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Handed to Jack on 2026-12-04, at Travis's direction; I stopped work here. State for whoever picks it up. Pushed: `origin/anchor-ties` at `9d80ba9`, one commit above `7b49e67` (#21's head), a base that #23 superseded. Not pushed: the same change applied to `dev` at `611e4bf`, as uncommitted edits on local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` on catalyst, and as `anchor-on-dev-611e4bf.patch` in `~/notebook/2026/11-28-sufr-analysis` (`git apply` onto `611e4bf`). Against `7b49e67` the README and CHANGELOG conflict and `libsufr/tests/anchors.rs` must drop `with_num_partitions`; the patch has all three done. The CHANGELOG entry and the commit message still carry timings against `7b49e67`. The benchmark against `611e4bf` was stopped early (`lcpstats/dev.timing1.log`), with the load average at 33 to 58: CHM13 unchanged 27.5, 27.9, 30.1 s, anchors 29.0, 29.5, 29.6 s; hg38 `--dna` 24.7 s against 29.5 s, one pair. So on #23's sort the single-genome result may no longer be level, and needs measuring on a quieter machine. Related: `sufr-d206df` (flaky stack overflow in a debug build on `dev`), `sufr-bad34b` (debug-mode test failure on #21).",
       "commit": "611e4bf",
       "branch": "anchor-ties-on-dev"
     }
