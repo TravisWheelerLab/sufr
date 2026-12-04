@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T15:39:58.873477202Z",
+  "updated_at": "2026-12-04T20:02:07.207808741Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -137,6 +137,14 @@
       "text": "Branch benchmark against `/data/sufr-bench/final/sufr-locked` (`7b49e67`), 32 threads, fresh outputs, load 11 to 34, every output identical (`lcpstats/branch.timing1.log`, `branch.timing2.lcp.log`). mtb2000 1,016 s to 153 s (peak 24.8 to 26.2 GB); ecoli1500 636 s to 130 s; mtb200 52.7, 56.9, 55.1 s to 10.1, 10.2, 9.9 s; ecoli200 32.5, 32.7 s to 12.1, 12.1 s; hg38 without `--dna` 71.8, 62.2 s to 31.4, 32.4 s; CHM13 27.1, 27.3, 26.7 s to 25.9, 25.6, 25.3 s; hg38 `--dna` 25.0, 25.7, 25.8 s to 25.4, 24.8, 24.8 s; SwissProt 2.1 s to 1.9 s; mtb200 with stray letters 64.0 s to 20.2 s; CHM13 with stray letters 50.7 s to 46.0 s. With `--write-lcp`: mtb200 57.4 s to 12.5 s; hg38 without `--dna` 61.9 s to 40.6 s; CHM13 33.6, 31.1, 30.0 s to 29.1, 30.8, 31.6 s; hg38 `--dna` 30.3, 30.0, 27.9 s to 31.3, 31.3, 30.8 s (the one case that is slower, by about 1.7 s); SwissProt 2.3 s both. README and CHANGELOG updated in the worktree; nothing committed.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
+    },
+    {
+      "id": "564f10cd",
+      "at": "2026-12-04T20:02:07.207803392Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Committed as `9d80ba9` \"Order suffixes with equal keys by anchor ranks\" on branch `anchor-ties` (renamed from `tie-sample-proto`), one commit above `7b49e67` (the head of `parallel-read`, PR #21), and pushed to `origin/anchor-ties` on 2026-12-04. Travis approved the commit message. No pull request yet, at his direction. A drafted PR title and body are in the session of that date; they were not approved or posted. The first push attempt was rejected by the remote with no reason given and the second went through.",
+      "commit": "9d80ba9",
+      "branch": "anchor-ties"
     }
   ],
   "stamps": {
