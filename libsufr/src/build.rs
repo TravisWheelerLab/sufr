@@ -60,8 +60,6 @@ pub struct SuffixArrayBuilder {
     /// The seed mask the suffixes are sorted by, if any.
     seed_mask: Option<SeedMask>,
 
-    num_partitions: usize,
-
     /// The most bytes of suffixes to hold in memory while sorting, or
     /// `None` for the length of the text.
     memory_budget: Option<usize>,
@@ -121,7 +119,6 @@ impl SuffixArrayBuilder {
             general_alphabet: false,
             starts: None,
             seed_mask: None,
-            num_partitions: 1024,
             memory_budget: None,
             force_64bit: false,
             write_lcp: false,
@@ -177,13 +174,6 @@ impl SuffixArrayBuilder {
     /// every character.
     pub fn with_seed_mask(mut self, mask: SeedMask) -> Self {
         self.seed_mask = Some(mask);
-        self
-    }
-
-    /// Set the number of partitions the suffixes are sorted in
-    /// (default: 1024).
-    pub fn with_num_partitions(mut self, num_partitions: usize) -> Self {
-        self.num_partitions = num_partitions;
         self
     }
 
@@ -278,8 +268,6 @@ impl SuffixArrayBuilder {
         let bmi2 = has_bmi2();
 
         // ---
-        // count the suffixes of each bucket, those whose first byte
-        // `keep` marks, and cut the buckets into partitions
 
         let now = Instant::now();
         let num_buckets = packing.num_buckets();
@@ -317,20 +305,25 @@ impl SuffixArrayBuilder {
                     total
                 },
             );
-        let (ranges, buckets) = cut_partitions(&counts, self.num_partitions);
-        let mut partition_of = vec![0; num_buckets];
-        for (p, range) in buckets.iter().enumerate() {
-            partition_of[range.clone()].fill(p);
+        let mut buckets = vec![];
+        let mut ranges = vec![];
+        let mut index_of = vec![0; num_buckets];
+        let mut num_suffixes = 0;
+        for (bucket, &count) in counts.iter().enumerate() {
+            if count > 0 {
+                index_of[bucket] = buckets.len();
+                buckets.push(bucket);
+                ranges.push(num_suffixes..num_suffixes + count);
+                num_suffixes += count;
+            }
         }
-        let num_suffixes = ranges.last().map_or(0, |range| range.end);
         info!(
-            "Counted {num_suffixes} suffixes into {num_buckets} buckets and {} partitions in {:?}",
-            ranges.len(),
+            "Counted {num_suffixes} suffixes in {} of {num_buckets} buckets in {:?}",
+            buckets.len(),
             now.elapsed()
         );
 
         // ---
-        // the header, the file and the text
 
         let mut header = Header {
             version: OUTFILE_VERSION,
@@ -357,34 +350,29 @@ impl SuffixArrayBuilder {
         write_all_at(&file, text, header.text_pos as u64).map_err(output_error)?;
 
         // ---
-        // each turn scans the text for the suffixes of as many
-        // partitions as the budget holds, and sorts them from memory
 
         let per_suffix = mem::size_of::<W>() + mem::size_of::<u64>();
         let budget = self.memory_budget.unwrap_or(text.len());
         let mut first_suffixes = vec![];
         let mut last_suffixes = vec![];
         for turn in turns(&ranges, budget / per_suffix) {
-            // gather the suffixes of this turn's partitions with
-            // their keys, from one scan of the text
             let now = Instant::now();
             let first = turn.start;
             let count = turn.len();
-            // one compare for "in this turn's buckets", so the branch is
-            // rarely taken whichever turn this is; as lo <= b && b < hi
-            // the first test is a coin flip in the middle turns and the
-            // scan ran three times slower there
-            let lo = buckets[first].start;
-            let width = buckets[turn.end - 1].end - lo;
+            let lo = buckets[first];
+            let width = buckets[turn.end - 1] + 1 - lo;
             let gathered: Vec<Mutex<(Vec<W>, Vec<u64>)>> = turn
-                .map(|p| {
-                    let len = ranges[p].len();
+                .map(|i| {
+                    let len = ranges[i].len();
                     Mutex::new((Vec::with_capacity(len), Vec::with_capacity(len)))
                 })
                 .collect();
 
-            // the buffers are sized once per thread and filled by index,
-            // so the loop holds no call and keeps its state in registers
+            // for_each_init allocates the buffers once for
+            // each rayon job. a job can hold many chunks.
+            // gather_chunk fills the buffers by index. the
+            // loop in gather_chunk then makes no call. the
+            // loop's state stays in registers.
             (0..text.len().div_ceil(CHUNK_SIZE))
                 .into_par_iter()
                 .for_each_init(
@@ -411,17 +399,17 @@ impl SuffixArrayBuilder {
                         let suffixes = &suffixes[..n];
                         let keys = &keys[..n];
 
-                        let partition =
-                            |i: usize| partition_of[packing.bucket(keys[i])] - first;
-                        let (suffixes, starts) =
-                            counting_sort(suffixes, count, partition);
-                        let (keys, _) = counting_sort(keys, count, partition);
-                        for (p, run) in starts.windows(2).enumerate() {
+                        let index =
+                            |i: usize| index_of[packing.bucket(keys[i])] - first;
+                        let (suffixes, starts) = counting_sort(suffixes, count, index);
+                        let (keys, _) = counting_sort(keys, count, index);
+                        for (i, run) in starts.windows(2).enumerate() {
                             let run = run[0]..run[1];
                             if !run.is_empty() {
-                                // poisoned only when another chunk panicked,
-                                // and rayon resumes that panic
-                                let mut g = gathered[p]
+                                // the lock is poisoned only when the closure
+                                // panicked on another chunk. rayon then
+                                // resumes that panic.
+                                let mut g = gathered[i]
                                     .lock()
                                     .unwrap_or_else(PoisonError::into_inner);
                                 g.0.extend_from_slice(&suffixes[run.clone()]);
@@ -436,14 +424,11 @@ impl SuffixArrayBuilder {
                 .map(|g| g.into_inner().unwrap_or_else(PoisonError::into_inner))
                 .collect();
             info!(
-                "Gathered {} suffixes of partitions {first}..{} in {:?}",
+                "Gathered {} suffixes from {count} buckets in {:?}",
                 gathered.iter().map(|g| g.0.len()).sum::<usize>(),
-                first + count,
                 now.elapsed()
             );
 
-            // sort each partition by key, then merge sort only the
-            // ties, and write it with its LCPs
             let now = Instant::now();
             let lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
             let sorted = gathered
@@ -453,7 +438,7 @@ impl SuffixArrayBuilder {
                     let range = &ranges[first + i];
                     let len = suffixes.len();
                     let (sa, lcp) =
-                        sort_partition(text, scheme, suffixes, keys, &lcp_cache);
+                        sort_bucket(text, scheme, suffixes, keys, &lcp_cache);
 
                     let offset = range.start * mem::size_of::<W>();
                     write_all_at(
@@ -469,11 +454,7 @@ impl SuffixArrayBuilder {
                 .collect::<io::Result<Vec<_>>>()
                 .map_err(output_error)?;
 
-            info!(
-                "Sorted partitions {first}..{} in {:?}",
-                first + count,
-                now.elapsed()
-            );
+            info!("Sorted {count} buckets in {:?}", now.elapsed());
 
             for (first_suffix, last_suffix) in sorted {
                 first_suffixes.push(first_suffix);
@@ -482,9 +463,12 @@ impl SuffixArrayBuilder {
         }
 
         // ---
-        // the LCP at each partition's start is against the partition
-        // before, which is known once both are sorted
 
+        // the first LCP of a bucket is the LCP of its
+        // first suffix and the last suffix of the bucket
+        // before it. sort_bucket takes one bucket and sets
+        // its first LCP to 0. this pass writes the
+        // correct value.
         if let Some(lcp_pos) = header.lcp_pos {
             let first_lcps: Vec<W> = (1..first_suffixes.len())
                 .into_par_iter()
@@ -1246,6 +1230,12 @@ fn gather_chunk<W: Int, S: KeyScheme>(
     for i in positions {
         let key = scheme.key(&state);
         let bucket = packing.bucket(key);
+        // with wrapping_sub, one unsigned compare tests
+        // lo <= bucket < lo + width. that test gives the
+        // same answer for most suffixes in any turn. with
+        // two compares, lo <= bucket was true for about
+        // half the suffixes in the middle turns. the scan
+        // ran three times slower there.
         if keep[text[i] as usize] && bucket.wrapping_sub(lo) < width {
             suffixes[n] = W::from_usize(i);
             keys[n] = key;
@@ -1273,50 +1263,17 @@ fn gather_chunk_bmi2<W: Int, S: KeyScheme>(
     gather_chunk(text, keep, scheme, positions, lo, width, suffixes, keys)
 }
 
-/// The suffixes of each partition as a range of the suffix array, and
-/// its buckets: the buckets cut into at most `num_partitions` runs of
-/// about the same number of suffixes.
-fn cut_partitions(
-    counts: &[usize],
-    num_partitions: usize,
-) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
-    let num_suffixes: usize = counts.iter().sum();
-    let share = num_suffixes.div_ceil(num_partitions.max(1));
-    let mut buckets = vec![];
-    let mut ranges: Vec<Range<usize>> = vec![];
-    let mut first_bucket = 0;
-    let mut start = 0;
-    let mut taken = 0;
-    for (bucket, &count) in counts.iter().enumerate() {
-        taken += count;
-
-        // a partition closes once the suffixes taken so far
-        // reach its cumulative share, so a bucket far over
-        // its share is paid back by the partitions after it
-        if taken > start && taken >= share * (ranges.len() + 1) {
-            buckets.push(first_bucket..bucket + 1);
-            ranges.push(start..taken);
-            first_bucket = bucket + 1;
-            start = taken;
-        }
-    }
-    if taken > start {
-        buckets.push(first_bucket..counts.len());
-        ranges.push(start..taken);
-    }
-    (ranges, buckets)
-}
-
-/// Runs of partitions of at most `max_suffixes` suffixes each, or
-/// one partition where that alone is more.
+/// Split the buckets into turns of at most `max_suffixes` suffixes.
+/// When one bucket holds more than `max_suffixes` suffixes, that bucket
+/// becomes a whole turn.
 fn turns(ranges: &[Range<usize>], max_suffixes: usize) -> Vec<Range<usize>> {
     let mut turns = vec![];
     let mut first = 0;
     let mut taken = 0;
-    for (p, range) in ranges.iter().enumerate() {
+    for (i, range) in ranges.iter().enumerate() {
         if taken > 0 && taken + range.len() > max_suffixes {
-            turns.push(first..p);
-            first = p;
+            turns.push(first..i);
+            first = i;
             taken = 0;
         }
         taken += range.len();
@@ -1352,10 +1309,10 @@ pub(super) fn counting_sort<T: Copy + Default>(
     (ordered, starts)
 }
 
-/// Sort the `suffixes` of a partition, each with its key, and give each
-/// its LCP with the one before it: by key, then each run of equal keys
-/// in the order of `scheme`.
-fn sort_partition<W: Int, S: KeyScheme>(
+/// Sort a bucket's suffixes by `keys`. When keys are equal, the
+/// suffixes are sorted by `scheme`. The sorted suffixes and LCP values
+/// are returned.
+fn sort_bucket<W: Int, S: KeyScheme>(
     text: &[u8],
     scheme: &S,
     suffixes: Vec<W>,
@@ -1577,9 +1534,9 @@ fn find_lcp(
 #[cfg(test)]
 mod test {
     use super::{
-        allowed_table, counting_sort, cut_partitions, find_lcp, keep_table, normalize,
-        rare_bytes, rare_warning, read_sequence_file, turns, KeyScheme, MaskedKeys,
-        Packing, SuffixArrayBuilder, AMINO_ACID_CODES, NUCLEOTIDE_CODES, STOP_CODE,
+        allowed_table, counting_sort, find_lcp, keep_table, normalize, rare_bytes,
+        rare_warning, read_sequence_file, turns, KeyScheme, MaskedKeys, Packing,
+        SuffixArrayBuilder, AMINO_ACID_CODES, NUCLEOTIDE_CODES, STOP_CODE,
     };
     use crate::{
         error::BuildError,
@@ -2054,30 +2011,12 @@ mod test {
     }
 
     #[test]
-    fn test_cut_at_cumulative_shares() {
-        // 16 suffixes in 3 partitions: a share of 6, so the cuts
-        // fall at 6 and 12
-        let (ranges, buckets) = cut_partitions(&[3, 2, 1, 6, 2, 2], 3);
-        assert_eq!(ranges, [0..6, 6..12, 12..16]);
-        assert_eq!(buckets, [0..3, 3..4, 4..6]);
-
-        // an empty bucket never opens or closes a partition
-        let (ranges, buckets) = cut_partitions(&[0, 5, 0, 0, 5, 0], 2);
-        assert_eq!(ranges, [0..5, 5..10]);
-        assert_eq!(buckets, [0..2, 2..5]);
-
-        // more partitions than suffixes
-        let (ranges, _) = cut_partitions(&[1, 0, 1], 1024);
-        assert_eq!(ranges, [0..1, 1..2]);
-    }
-
-    #[test]
     fn test_turns() {
-        let (ranges, _) = cut_partitions(&[3, 2, 1, 6, 2, 2], 3);
+        let ranges = [0..6, 6..12, 12..16];
         assert_eq!(turns(&ranges, 100), vec![0..3; 1]);
         assert_eq!(turns(&ranges, 6), [0..1, 1..2, 2..3]);
         assert_eq!(turns(&ranges, 10), [0..1, 1..3]);
-        // a partition over the limit is a turn by itself
+        // a bucket over the limit becomes a whole turn
         assert_eq!(turns(&ranges, 1), [0..1, 1..2, 2..3]);
     }
 

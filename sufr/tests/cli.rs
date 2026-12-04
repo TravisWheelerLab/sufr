@@ -1044,30 +1044,6 @@ fn create_bytes_match_fixtures() -> Result<()> {
 
 // --------------------------------------------------
 #[test]
-fn create_num_partitions_same_bytes() -> Result<()> {
-    let mut outputs = vec![];
-    for parts in ["3", "1024"] {
-        let outfile = NamedTempFile::new()?;
-        let outpath = outfile.path().to_string_lossy().to_string();
-        run_stdout(&[
-            "create",
-            "--dna",
-            "--write-lcp",
-            "-n",
-            parts,
-            "-o",
-            &outpath,
-            SEQ1,
-        ])?;
-        outputs.push(fs::read(&outpath)?);
-    }
-    assert!(outputs[0] == outputs[1]);
-    assert!(outputs[0] == fs::read(SUFR1)?);
-    Ok(())
-}
-
-// --------------------------------------------------
-#[test]
 fn create_default_output_name() -> Result<()> {
     let dir = TempDir::new()?;
     let input = fs::canonicalize(SEQ1)?;

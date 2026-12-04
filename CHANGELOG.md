@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge sort replaced a cache entry on nearly every call. hg38 without
   `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
   is unchanged.
+- `sufr create` sorts each bucket of leading characters separately. In
+  0.8.0, `sufr create` grouped adjacent buckets into 1,024 partitions
+  of about equal size. The output is unchanged.
+
+### Removed
+
+- (breaking) Remove `sufr create --num-partitions` (`-n`) and
+  `SuffixArrayBuilder::with_num_partitions`.
 
 ## 0.8.0 - 2026-11-25
 

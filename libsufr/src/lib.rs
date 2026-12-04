@@ -229,7 +229,6 @@ mod tests {
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
             .with_starts(b"ACGT")
-            .with_num_partitions(2)
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
         assert!(outfile.path().exists());
@@ -261,7 +260,6 @@ mod tests {
         let outpath = outfile.path().to_string_lossy().to_string();
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
-            .with_num_partitions(2)
             .with_force_64bit(true)
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
@@ -299,7 +297,6 @@ mod tests {
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
             .with_starts(b"ACGT")
-            .with_num_partitions(2)
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
         assert!(outfile.path().exists());
@@ -376,7 +373,6 @@ mod tests {
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
             .with_starts(b"ACGT")
-            .with_num_partitions(1)
             .with_seed_mask("101".parse().unwrap())
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
@@ -419,7 +415,6 @@ mod tests {
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
             .with_starts(b"ACGT")
-            .with_num_partitions(1)
             .with_seed_mask("11011".parse().unwrap())
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
@@ -447,7 +442,6 @@ mod tests {
 
         SuffixArrayBuilder::from_sequence_file(seq_file, b'N')?
             .with_starts(b"ACGT")
-            .with_num_partitions(1)
             .with_seed_mask("11000111".parse().unwrap())
             .with_write_lcp(true)
             .build_to_file(&outpath)?;
