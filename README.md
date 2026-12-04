@@ -93,7 +93,7 @@ The resulting binary-encoded output file will contain:
 * a fully sorted suffix array (SA)
 * with `--write-lcp`, an array of the LCP (longest common prefix) for the SA
 
-The input file is a required positional argument and should be a FASTA/Q-formatted file with one or more sequences, e.g.:
+The input file is a required positional argument and should be an uncompressed FASTA file with one or more sequences, e.g.:
 
 ```
 $ cat data/inputs/2.fa

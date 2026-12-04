@@ -26,10 +26,14 @@ rustdoc-args = ["--cfg", "docsrs"]
 [dependencies]
 bincode = "1.3.3"
 home = "0.5.9"
+libsail = "0.5.0"
 log = "0.4.22"
-needletail = "0.7.3"
+memchr = "2.7.4"
 rayon = "1.10.0"
 thread_local = "1.1.8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.169"
 
 [dev-dependencies]
 # the tests build 64-bit files with with_force_64bit

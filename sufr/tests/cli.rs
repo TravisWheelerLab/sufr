@@ -1337,7 +1337,7 @@ fn create_refuses_a_header_joined_to_a_sequence_line() -> Result<()> {
         assert_eq!(
             String::from_utf8(output.stderr)?,
             "Error: the input has characters that are not nucleotide or \
-             amino-acid codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+             amino-acid codes: '.' (1), '1' (1), '3' (1), '8' (1), \
              '=' (1), '>' (1), '_' (1); the first is at position 6 of record \
              'r2'; check the sequence file, or pass --general-alphabet if the \
              text is meant to hold them\n"
@@ -1349,7 +1349,7 @@ fn create_refuses_a_header_joined_to_a_sequence_line() -> Result<()> {
     assert_eq!(
         String::from_utf8(output.stderr)?,
         "Error: the input was given as DNA and has characters that are not \
-         nucleotide codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+         nucleotide codes: '.' (1), '1' (1), '3' (1), '8' (1), \
          '=' (1), '>' (1), '_' (1), 'e' (1), 'l' (1); the first is at \
          position 6 of record 'r2'; check the sequence file, or build \
          without --dna\n"
@@ -1405,7 +1405,7 @@ fn create_warns_of_rare_characters() -> Result<()> {
         .output()?;
     assert!(output.status.success());
     let stderr = String::from_utf8(output.stderr)?;
-    let expected = "the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: ' ' (1), '3' (1), '8' (1), '=' (1), '>' (1), 'E' (1), 'L' (1), 'R' (1); the first is at position 86 of record 'r2'. Each is fewer than 1 in 1000000 of the text; check the sequence file.\n";
+    let expected = "the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: '3' (1), '8' (1), '=' (1), '>' (1), 'E' (1), 'L' (1), 'R' (1); the first is at position 86 of record 'r2'. Each is fewer than 1 in 1000000 of the text; check the sequence file.\n";
     assert!(stderr.contains("WARN"), "{stderr}");
     assert!(stderr.ends_with(expected), "{stderr}");
     assert_eq!(String::from_utf8(output.stdout)?, "");

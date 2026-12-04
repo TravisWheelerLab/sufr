@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code, an amino-acid code or `*`, in either case. Together those
   codes are the ASCII letters and `*`. The sequence delimiter and the
   sentinel are still allowed. A text with other characters, such as
-  digits, spaces, `-` or `.`, now needs `--general-alphabet` or
+  digits, `-` or `.`, now needs `--general-alphabet` or
   `with_general_alphabet(true)`. A header line joined to the end of a
   sequence line is legal FASTA, and its characters are read as
   sequence; the build now refuses it.
@@ -56,11 +56,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rayon::join`. Threads that finish their buckets take halves of a
   large bucket. In 0.8.0, one thread sorted each partition. The
   output is unchanged.
+- `sufr create` reads its input on all threads and, on Linux, asks for
+  huge pages for the text. Builds of large genomes are significantly
+  faster, and the output is unchanged.
+- `sufr create` drops spaces, tabs and other whitespace inside a
+  sequence. 0.8.0 kept spaces and tabs in the text.
 
 ### Removed
 
 - (breaking) Remove `sufr create --num-partitions` (`-n`) and
   `SuffixArrayBuilder::with_num_partitions`.
+- (breaking) `sufr create` and `SuffixArrayBuilder` no longer read FASTQ
+  or compressed input (gzip, bzip2, xz or zstd). The input must be
+  uncompressed FASTA.
+
+### Fixed
+
+- `sufr create` names a record that has no name by its 1-based number.
+  0.8.0 named it one higher, so an unnamed first record was named `2`.
 
 ## 0.8.0 - 2026-11-25
 

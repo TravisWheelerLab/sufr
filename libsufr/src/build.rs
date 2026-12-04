@@ -4,13 +4,13 @@ use crate::{
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
 };
+use libsail::{format::Format, index::Framed};
 use log::{info, warn};
-use needletail::parse_fastx_file;
 use rayon::prelude::*;
 use std::{
     cell::RefCell,
     cmp::{max, Ordering},
-    fs::{self, File},
+    fs::File,
     io, mem,
     ops::Range,
     path::Path,
@@ -68,7 +68,7 @@ pub struct SuffixArrayBuilder {
 }
 
 impl SuffixArrayBuilder {
-    /// A builder for the sequences in a FASTA or FASTQ file, joined by
+    /// A builder for the sequences in a FASTA file, joined by
     /// `sequence_delimiter`: `%` suits biological sequence.
     ///
     /// The delimiter must not occur in any sequence or sort below the
@@ -728,7 +728,7 @@ fn keep_table(starts: Option<&[u8]>) -> [bool; 256] {
     keep
 }
 
-/// The text and sequences read from a FASTA/FASTQ file.
+/// The text and sequences read from a FASTA file.
 struct SequenceFileData {
     /// The sequences joined by the delimiter, ending in the sentinel.
     seq: Vec<u8>,
@@ -740,42 +740,131 @@ struct SequenceFileData {
     sequence_names: Vec<String>,
 }
 
-/// Read the sequences in the FASTA/FASTQ file at `path`, joined by
+/// The groups of records that each thread's share of the input is cut into.
+const GROUPS_PER_THREAD: usize = 16;
+
+/// Read the sequences in the FASTA file at `path`, joined by
 /// `sequence_delimiter`.
 fn read_sequence_file(
     path: &Path,
     sequence_delimiter: u8,
 ) -> Result<SequenceFileData, BuildError> {
-    let input_error = |source: needletail::errors::ParseError| BuildError::Input {
-        path: path.to_path_buf(),
-        source: Box::new(source),
-    };
-    let mut reader = parse_fastx_file(path).map_err(input_error)?;
-    let capacity = fs::metadata(path).map_or(0, |m| m.len() as usize);
-    let mut seq: Vec<u8> = Vec::with_capacity(capacity);
-    let mut sequence_names: Vec<String> = vec![];
-    let mut start_positions: Vec<usize> = vec![];
-    let mut i = 0;
-    while let Some(rec) = reader.next() {
-        let rec = rec.map_err(input_error)?;
-        if i > 0 {
-            seq.push(sequence_delimiter);
-        }
-
-        start_positions.push(seq.len());
-        seq.extend_from_slice(&rec.seq());
-        i += 1;
-
-        // the name is the ID up to its first whitespace
-        let id = String::from_utf8_lossy(rec.id())
-            .split_whitespace()
-            .next()
-            .map_or((i + 1).to_string(), |v| v.to_string());
-
-        sequence_names.push(id);
+    let input_error =
+        |source: Box<dyn std::error::Error + Send + Sync>| BuildError::Input {
+            path: path.to_path_buf(),
+            source,
+        };
+    let threads = rayon::current_num_threads();
+    let framed = Framed::builder(path, Format::Fasta)
+        .threads(threads)
+        .names()
+        .lengths()
+        .open()
+        .map_err(|e| input_error(e.into()))?;
+    if framed.is_empty() {
+        return Err(input_error("the input has no records".into()));
     }
 
-    seq.push(SENTINEL_CHARACTER);
+    let index = framed.index();
+    let lens = index.lengths().expect("the builder was asked for lengths");
+
+    let sequence_names: Vec<String> = (0..framed.len())
+        .into_par_iter()
+        .map(|n| match index.name(n) {
+            Ok(Some(name)) if !name.is_empty() => {
+                String::from_utf8_lossy(&name).into_owned()
+            }
+            // a record without a name takes its 1-based number
+            _ => (n + 1).to_string(),
+        })
+        .collect();
+
+    let mut start_positions = Vec::with_capacity(lens.len());
+    let mut total = 0;
+    for len in lens {
+        start_positions.push(total);
+        total += *len as usize + 1;
+    }
+
+    // zeroed, so the allocator hands back fresh pages
+    // that nothing has touched (glibc does for an
+    // allocation this large). the copy tasks below then
+    // fault the pages in on every thread, after the
+    // huge-page advice. a fill with the delimiter here
+    // took about 1.3 s on one thread for a 3 GB genome
+    let mut seq = vec![0u8; total];
+    // the sort and the gather read the text at scattered
+    // positions, which miss the TLB less on huge pages
+    advise_huge_pages(&mut seq);
+    seq[total - 1] = SENTINEL_CHARACTER;
+
+    let group = framed.len().div_ceil(threads * GROUPS_PER_THREAD).max(1);
+    let mut parts = Vec::new();
+    let mut rest = &mut seq[..];
+    for first in (0..framed.len()).step_by(group).rev() {
+        let (head, part) = rest.split_at_mut(start_positions[first]);
+        parts.push((first..(first + group).min(framed.len()), part));
+        rest = head;
+    }
+
+    parts.into_par_iter().try_for_each(|(records, part)| {
+        let base = start_positions[records.start];
+        let end_of = |n: usize| start_positions[n] - base + lens[n] as usize;
+        // the slot after the last record holds the sentinel
+        for n in records.clone().filter(|&n| n + 1 < framed.len()) {
+            part[end_of(n)] = sequence_delimiter;
+        }
+
+        let mut record = records.start;
+        let mut reader = framed.block_reader(records);
+        let mut at = 0;
+        let mut in_header = true;
+
+        while let Some(piece) =
+            reader.next_piece().map_err(|e| input_error(e.into()))?
+        {
+            if piece.record() != record {
+                debug_assert_eq!(at, end_of(record), "record {record}");
+                record = piece.record();
+                at = start_positions[record] - base;
+                in_header = true;
+            }
+
+            let mut bytes = piece.bytes();
+            if in_header {
+                let Some(i) = memchr::memchr(b'\n', bytes) else {
+                    continue;
+                };
+                bytes = &bytes[i + 1..];
+                in_header = false;
+            }
+
+            // libsail's length leaves out every ASCII
+            // whitespace byte, and so does this copy. it
+            // splits a block with no space, tab or form feed
+            // at line breaks found with memchr2, as libsail's
+            // residue_runs does.
+            for block in bytes.chunks(4096) {
+                let mut copy = |run: &[u8]| {
+                    part[at..at + run.len()].copy_from_slice(run);
+                    at += run.len();
+                };
+                if memchr::memchr3(b' ', b'\t', b'\x0c', block).is_none() {
+                    let mut from = 0;
+                    for end in memchr::memchr2_iter(b'\n', b'\r', block) {
+                        copy(&block[from..end]);
+                        from = end + 1;
+                    }
+                    copy(&block[from..]);
+                } else {
+                    block.split(u8::is_ascii_whitespace).for_each(copy);
+                }
+            }
+        }
+        debug_assert_eq!(at, end_of(record), "record {record}");
+
+        Ok::<_, BuildError>(())
+    })?;
 
     Ok(SequenceFileData {
         seq,
@@ -783,6 +872,31 @@ fn read_sequence_file(
         sequence_names,
     })
 }
+
+/// Ask the kernel to back `buf` with huge pages.
+#[cfg(target_os = "linux")]
+fn advise_huge_pages(buf: &mut [u8]) {
+    // madvise takes a page-aligned start, and the
+    // allocator only promises the alignment of a u8
+    const PAGE: usize = 4096;
+    let start = (buf.as_ptr() as usize).next_multiple_of(PAGE);
+    let end = (buf.as_ptr() as usize + buf.len()) & !(PAGE - 1);
+    if end > start {
+        // SAFETY: the range lies inside the allocation.
+        //         MADV_HUGEPAGE changes which pages back
+        //         it, not what they hold
+        //
+        // the result is ignored: a kernel built without
+        // transparent huge pages refuses the advice, and
+        // the buffer then stays on 4 KB pages
+        unsafe {
+            libc::madvise(start as *mut libc::c_void, end - start, libc::MADV_HUGEPAGE)
+        };
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn advise_huge_pages(_buf: &mut [u8]) {}
 
 /// The suffixes one task of a pass over the text takes.
 const CHUNK_SIZE: usize = 1 << 19;
@@ -1687,6 +1801,60 @@ mod test {
     }
 
     #[test]
+    fn test_read_sequence_file_long_record() -> Result<()> {
+        // the middle record is longer than the reader's 1 MiB
+        // block, so it arrives in parts
+        let long: Vec<u8> = b"ACGTN".iter().copied().cycle().take(3 << 20).collect();
+        let mut file = NamedTempFile::new()?;
+        file.write_all(b">first\nAC\nGT\n>long record\r\n")?;
+        for line in long.chunks(61) {
+            file.write_all(line)?;
+            file.write_all(b"\r\n")?;
+        }
+        file.write_all(b">\nTTA\n")?;
+        file.flush()?;
+
+        let data = read_sequence_file(file.path(), b'%')?;
+        let mut expected = b"ACGT%".to_vec();
+        expected.extend_from_slice(&long);
+        expected.extend_from_slice(b"%TTA$");
+        assert!(data.seq == expected);
+        assert_eq!(data.start_positions, [0, 5, 6 + long.len()]);
+        assert_eq!(data.sequence_names, ["first", "long", "3"]);
+        Ok(())
+    }
+
+    #[test]
+    fn test_read_sequence_file_inner_whitespace() -> Result<()> {
+        let mut file = NamedTempFile::new()?;
+        file.write_all(b">a\nAC GT\n>b\nA\tC\x0cG T\r\n")?;
+        file.flush()?;
+
+        let data = read_sequence_file(file.path(), b'%')?;
+        assert_eq!(data.seq, b"ACGT%ACGT$");
+        Ok(())
+    }
+
+    #[test]
+    fn test_read_sequence_file_unnamed() -> Result<()> {
+        let mut file = NamedTempFile::new()?;
+        file.write_all(b">\nAC\n>b\nGT\n>\nTT\n")?;
+        file.flush()?;
+
+        let data = read_sequence_file(file.path(), b'%')?;
+        assert_eq!(data.sequence_names, ["1", "b", "3"]);
+        Ok(())
+    }
+
+    #[test]
+    fn test_read_sequence_file_empty() -> Result<()> {
+        let file = NamedTempFile::new()?;
+        let res = read_sequence_file(file.path(), b'%');
+        assert!(matches!(res, Err(BuildError::Input { .. })));
+        Ok(())
+    }
+
+    #[test]
     fn test_keep_table() {
         let kept = |starts| -> Vec<u8> {
             let keep = keep_table(starts);
@@ -1881,7 +2049,7 @@ mod test {
         assert_eq!(
             build(Check::Default).unwrap_err().to_string(),
             "the input has characters that are not nucleotide or amino-acid \
-             codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), '=' (1), \
+             codes: '.' (1), '1' (1), '3' (1), '8' (1), '=' (1), \
              '>' (1), '_' (1); the first is at position 6 of record 'r2'; \
              check the sequence file, or pass --general-alphabet if the text \
              is meant to hold them"
@@ -1889,7 +2057,7 @@ mod test {
         assert_eq!(
             build(Check::Dna).unwrap_err().to_string(),
             "the input was given as DNA and has characters that are not \
-             nucleotide codes: ' ' (1), '.' (1), '1' (1), '3' (1), '8' (1), \
+             nucleotide codes: '.' (1), '1' (1), '3' (1), '8' (1), \
              '=' (1), '>' (1), '_' (1), 'e' (1), 'l' (1); the first is at \
              position 6 of record 'r2'; check the sequence file, or build \
              without --dna"

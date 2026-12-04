@@ -12,7 +12,7 @@ use std::{
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BuildError {
-    /// The sequence file could not be read or parsed as FASTA/FASTQ.
+    /// The sequence file could not be read or parsed as FASTA.
     Input {
         /// The sequence file.
         path: PathBuf,
