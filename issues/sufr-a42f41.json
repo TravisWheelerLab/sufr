@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-04T08:10:26.323371649Z",
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-04T08:15:58.15168506Z",
+  "updated_at": "2026-12-04T09:09:10.024739624Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -32,6 +32,14 @@
       "author": "Jack Roddy/0bf458eb",
       "text": "`bucket-partitions` on origin is now `1d5221b`: dev `f154a6b` plus four commits. The earlier note lists the first three. The fourth, `1d5221b`, renames `turns` to `partitions` and changes no behaviour.\n\nLargest-first order did not help with buckets that split across threads. The build handed each partition's buckets to threads through `par_bridge`, largest first.\n\n| build | hg38 median at 48 threads | peak RSS |\n|---|---|---|\n| key order, `ee1d7b4` | 18.76 s | 7.92 GB |\n| largest first | 19.90 s | 7.50 GB |\n\nThe 10 MiB suite was 1 to 8% slower on every row. We dropped the change. We also deleted the local branch `target-partitions` at `6aeb589`.\n\nThe huge-page advice and the gather arena wait until Jeb approves and merges `bucket-partitions`.",
       "commit": "1d5221b",
+      "branch": "bucket-steps"
+    },
+    {
+      "id": "39aa5410",
+      "at": "2026-12-04T09:09:10.024738814Z",
+      "author": "Jack Roddy/0bf458eb",
+      "text": "`af03f8f` sets the bucket width from the length of the text, from 16 bits for 32 MiB or less to 22 bits from 2 GiB. It brings the 10 MiB suite back near dev. PR #23 merges `bucket-partitions` at `af03f8f` into `dev`.\n\nEach commit then ran five times on hg38 with `--dna`, interleaved round by round, at 48 threads on one socket:\n\n| commit | median | range | peak RSS |\n|---|---|---|---|\n| `f154a6b` dev | 31.6 s | 30.1 to 32.1 s | 10.8 GB |\n| `686c786` | 31.2 s | 30.9 to 31.7 s | 11.1 GB |\n| `f28fbf8` | 21.6 s | 21.3 to 21.8 s | 7.7 GB |\n| `ee1d7b4` | 18.8 s | 18.4 to 18.9 s | 7.9 GB |\n| `1d5221b` | 18.8 s | 18.5 to 19.2 s | 7.9 GB |\n| `af03f8f` | 18.9 s | 18.7 to 19.0 s | 7.9 GB |\n\nEvery build wrote bytes identical to dev's. The huge-page advice and the gather arena wait until PR #23 merges.",
+      "commit": "af03f8f",
       "branch": "bucket-steps"
     }
   ],
