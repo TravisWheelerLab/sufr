@@ -42,6 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge sort replaced a cache entry on nearly every call. hg38 without
   `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
   is unchanged.
+- `sufr create` sorts each bucket of leading characters separately. In
+  0.8.0, `sufr create` grouped adjacent buckets into 1,024 partitions
+  of about equal size. The output is unchanged.
+- `sufr create` sets the width of a bucket from the length of the
+  text. A text of 32 MiB or less gets buckets of 16 bits, as in 0.8.0.
+  The width grows by one bit each time the length doubles, up to 22
+  bits from 2 GiB. For DNA, a 22-bit bucket is the first 7 characters.
+  Each thread counts into one histogram. In 0.8.0, rayon made a copy of
+  the histogram for each piece of work that it split. The output is
+  unchanged.
+- `sufr create` sorts a bucket of more than 8,192 suffixes with
+  `rayon::join`. Threads that finish their buckets take halves of a
+  large bucket. In 0.8.0, one thread sorted each partition. The
+  output is unchanged.
+
+### Removed
+
+- (breaking) Remove `sufr create --num-partitions` (`-n`) and
+  `SuffixArrayBuilder::with_num_partitions`.
 
 ## 0.8.0 - 2026-11-25
 
