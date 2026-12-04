@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-04T00:59:20.07903274Z",
   "defer_until": null,
   "created_at": "2026-12-03T14:53:31.031675927Z",
-  "updated_at": "2026-12-04T00:44:20.07903274Z",
+  "updated_at": "2026-12-04T01:04:55.362614388Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -25,6 +25,14 @@
       "text": "Jack wants this change held to close scrutiny before it lands. It comes after the rebuild of bucket partitions in sufr-a42f41, as its own commit. The huge-page advice and the arena are two separate ideas, each to be measured alone on top of that rebuild. The experiment branch that carried this code was deleted.",
       "commit": "f154a6b",
       "branch": "dev"
+    },
+    {
+      "id": "fbca1197",
+      "at": "2026-12-04T01:04:55.362612371Z",
+      "author": "Jeb Rosen/fde8c2cd",
+      "text": "The arena now has an encapsulated API, on the local branch `arena-api` as commit `d3341e2` on top of `114b18f`. It is not pushed.\n\n- `Arena<W>` owns the two huge-page buffers.\n- `Arena::gather(lens)` borrows the arena mutably and returns a `Gather`, which holds each partition's bounds and an atomic cursor.\n- `Gather::put(p, suffixes, keys)` is safe: it claims slots in partition `p` and panics if they do not fit.\n- `Gather::into_partitions` returns each partition's suffixes and keys as slices, and panics if any partition is not full.\n\nThe call site in `build` has no `unsafe` left. `put` claims slots with `fetch_update` (compare and swap), not `fetch_add`, so a cursor never moves past its partition's end and cannot wrap around into slots another `put` holds. That keeps `put` sound for any caller, not only one that never overruns. Three unit tests on `Gather` pass under Miri.\n\nTimed on hs1 with `--dna`, interleaved with `114b18f`. Output was byte-identical in every round. At 48 threads over three rounds, the per-turn gathers were level. At 192 threads over four rounds, the medians of the summed gather times were:\n\n| build | median gather (ms) |\n|---|---|\n| `114b18f` | 2674 |\n| `d3341e2`, compare and swap | 2595 |\n| `d3341e2` with `fetch_add` | 2592 |\n\nOther users kept the machine at load ~130 during the runs, so these differences are within noise.",
+      "commit": "d3341e2",
+      "branch": "arena-api"
     }
   ],
   "stamps": {
