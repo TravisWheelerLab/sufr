@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T20:02:07.247035691Z",
+  "updated_at": "2026-12-04T20:34:50.456556519Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -145,6 +145,14 @@
       "text": "Committed as `9d80ba9` \"Order suffixes with equal keys by anchor ranks\" on branch `anchor-ties` (renamed from `tie-sample-proto`), one commit above `7b49e67` (the head of `parallel-read`, PR #21), and pushed to `origin/anchor-ties` on 2026-12-04. Travis approved the commit message. No pull request yet, at his direction. A drafted PR title and body are in the session of that date; they were not approved or posted. The first push attempt was rejected by the remote with no reason given and the second went through.",
       "commit": "9d80ba9",
       "branch": "anchor-ties"
+    },
+    {
+      "id": "c3e731e1",
+      "at": "2026-12-04T20:34:50.45655259Z",
+      "author": "Travis/a4ae5d97",
+      "text": "#23 (`bucket-partitions`) merged into `dev` as `611e4bf` on 2026-12-04 and #20 was closed, so `anchor-ties` (`9d80ba9`, on #21's head) sits on a superseded base. The pushed branch is untouched. Local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` is `origin/dev` with the same change applied and not committed: only `README.md` and `CHANGELOG.md` conflicted (resolved; the entries of #20 and #21 are left out), `build.rs` merged cleanly, and `libsufr/tests/anchors.rs` no longer calls `with_num_partitions`, which #23 removed. The patch is also saved as `anchor-on-dev.patch` in the session scratchpad. There: `cargo test --release` passes; `cargo test` passes except for the flaky `sufr-d206df`, which plain `dev` shows too; clippy has only `dev`'s two warnings; fmt clean. The timings in the commit message and CHANGELOG are against `7b49e67` and must be measured again against `611e4bf`: running, `lcpstats/dev.timing1.log`, script `/data/sufr-bench/tieproto/dev_bench.sh`, binaries `sufr-dev-611e4bf` and `sufr-anchors-dev` beside it. Travis dropped the e-mail to Richard on 2026-12-04.",
+      "commit": "611e4bf",
+      "branch": "anchor-ties-on-dev"
     }
   ],
   "stamps": {
