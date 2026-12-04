@@ -1,0 +1,28 @@
+{
+  "id": "sufr-d206df",
+  "title": "A debug build sometimes overflows its stack in create_warns_of_rare_characters on dev",
+  "body": "On `dev` at `611e4bf` (#23), `cargo test -p sufr --test cli` in a debug build failed 3 of 8 runs on catalyst (192 hardware threads), and then 0 of 6. The failing test is `create_warns_of_rare_characters`; the `sufr create` it starts dies with \"thread '<unknown>' has overflowed its stack\" (seen with the same test on a branch off that commit, where it fails at about the same rate). Its input is 1.2 MB of one 16-character unit repeated, built with `--general-alphabet`. Run by hand on that input, the debug binary did not crash in 20 runs with the default thread count or 12 with `-t 8`, and the release binary did not crash in 20. My guess, not checked: `rayon::join` nests deeply when threads steal halves of a large bucket, and debug frames are large. CI machines have few cores, so CI may never show it. Found 2026-12-04 while rebasing the anchor work onto `dev`.",
+  "type": "bug",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-04T20:34:37.613147964Z",
+  "updated_at": "2026-12-04T20:34:37.613147964Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "611e4bf",
+      "branch": "anchor-ties-on-dev"
+    },
+    "closed": null
+  }
+}
