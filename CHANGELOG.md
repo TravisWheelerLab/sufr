@@ -52,6 +52,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   final size. It reads FASTQ and compressed files on one thread, as
   before. With 64 threads, it reads T2T-CHM13 in 0.2 s, down from 4.5 s,
   and builds it in 23 s, down from 27 s. The output is unchanged.
+- `sufr create` orders suffixes that share long prefixes without reading
+  all that they share. Before it sorts, it marks about one position in
+  128 of the text as an anchor and ranks the suffixes that start at the
+  anchors. It then compares two suffixes with equal keys as far as their
+  next anchor and, past that, by the ranks of those anchors. It orders
+  the suffixes inside a long run of one character, such as `N`, by the
+  lengths of their runs. The merge sort still orders a build with a seed
+  mask, and any run of equal keys with no anchor near. With 32 threads,
+  200 *M. tuberculosis* genomes build in 10 s, down from 55 s, and 2,000
+  of them in 153 s, down from 1,016 s; hg38 without `--dna` builds in
+  32 s, down from 62 to 72 s, and T2T-CHM13 in 26 s, down from 27 s.
+  With `--write-lcp`, hg38 `--dna` builds in 31 s, up from 29 s. Peak
+  memory rises by 0.1 to 1.5 GB in these builds. The output is unchanged.
 
 ## 0.8.0 - 2026-11-25
 

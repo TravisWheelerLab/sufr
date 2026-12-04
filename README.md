@@ -117,7 +117,11 @@ Pass `--general-alphabet` to index a text that is meant to hold other characters
 Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow; a key typically holds 21 characters of DNA.
 With `--seed-mask`, the key holds only the mask's care positions.
 In a first pass, we count the suffixes in each bucket of leading characters and group adjacent buckets into at most `--num-partitions` partitions of roughly equal size.
-We sort each partition by its keys and merge sort only the runs of suffixes whose keys are equal.
+We sort each partition by its keys, which leaves runs of suffixes whose keys are equal.
+To order those without reading far into the text, we first mark about one position in 128 as an anchor and rank the suffixes that start at the anchors.
+We then compare two suffixes of a run as far as their next anchor, and after that by the ranks of those anchors.
+We order the suffixes inside a long run of one character, such as `N`, by the lengths of their runs.
+With `--seed-mask`, and for a run that has no anchor near, we merge sort the run.
 `--memory-budget` sets how many bytes of suffixes we hold in memory at once; if the suffixes need more, we scan the text once per budget.
 We write each sorted partition straight to its place in the output file.
 

@@ -1,4 +1,5 @@
 use crate::{
+    anchors::Anchors,
     error::{show_counts, BuildError},
     fasta::{self, read_fasta},
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
@@ -71,6 +72,9 @@ pub struct SuffixArrayBuilder {
     memory_budget: Option<usize>,
     force_64bit: bool,
     write_lcp: bool,
+
+    /// Whether a build without a seed mask ranks anchors in the text.
+    anchors: bool,
 }
 
 impl SuffixArrayBuilder {
@@ -129,6 +133,7 @@ impl SuffixArrayBuilder {
             memory_budget: None,
             force_64bit: false,
             write_lcp: false,
+            anchors: true,
         }
     }
 
@@ -200,6 +205,17 @@ impl SuffixArrayBuilder {
         self
     }
 
+    /// Set whether a build without a seed mask ranks anchors in the text
+    /// to order suffixes that share long prefixes (default: `true`).
+    /// Without them the merge sort orders every such run. The file is the
+    /// same either way.
+    #[cfg(feature = "unstable")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable")))]
+    pub fn with_anchors(mut self, anchors: bool) -> Self {
+        self.anchors = anchors;
+        self
+    }
+
     /// Set the most bytes of suffixes to hold in memory while sorting
     /// (default: the length of the text); a text whose suffixes need
     /// more is scanned once per that many.
@@ -257,7 +273,26 @@ impl SuffixArrayBuilder {
         let keep = keep_table(self.starts.as_deref());
         let packing = Packing::from_occupancy(counts.map(|count| count > 0));
         match &self.seed_mask {
-            None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
+            None => {
+                let now = Instant::now();
+                let anchors = self
+                    .anchors
+                    .then(|| Anchors::new(text, self.write_lcp))
+                    .flatten();
+                if let Some(anchors) = &anchors {
+                    let (count, long_runs) = anchors.counts();
+                    info!(
+                        "Ranked {count} anchors and {long_runs} long runs of one character in {:?}",
+                        now.elapsed()
+                    );
+                }
+                self.build::<W, _>(
+                    text,
+                    &keep,
+                    &UnmaskedKeys { packing, anchors },
+                    path,
+                )
+            }
             Some(mask) => {
                 let scheme = MaskedKeys::new(packing, mask)?;
                 self.build::<W, _>(text, &keep, &scheme, path)
@@ -992,6 +1027,10 @@ pub(super) trait KeyScheme: Sync {
 /// its first `chars_per_key` characters.
 pub(super) struct UnmaskedKeys {
     pub(super) packing: Packing,
+    /// What orders a run of equal keys, where the build has it: see
+    /// [`Anchors`]. Without it, and for the runs it leaves, the merge
+    /// sort does.
+    pub(super) anchors: Option<Anchors>,
 }
 
 impl KeyScheme for UnmaskedKeys {
@@ -1023,6 +1062,11 @@ impl KeyScheme for UnmaskedKeys {
         lcp: &mut [W],
         lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
     ) {
+        if let Some(anchors) = &self.anchors {
+            if anchors.order(text, sa, lcp) {
+                return;
+            }
+        }
         merge_sort(
             text,
             &mut sa.to_vec(),
