@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-04T08:10:26.323371649Z",
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-04T07:55:26.323371649Z",
+  "updated_at": "2026-12-04T08:15:58.15168506Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -24,6 +24,14 @@
       "author": "Jack Roddy/0bf458eb",
       "text": "The first three items are on the branch `bucket-steps`, one commit each, on dev `f154a6b`.\n\n| item | commit | hg38 wall | peak RSS |\n|---|---|---|---|\n| dev | `f154a6b` | 31.4 s | 10.7 GB |\n| buckets as partitions | `686c786` | 31.2 s | 11.0 GB |\n| 22-bit key and per-thread histograms | `f28fbf8` | 21.4 s | 7.6 GB |\n| threads inside a large bucket | `ee1d7b4` | 18.8 s | 7.9 GB |\n\nEach row is the median of three runs with `--dna` at 48 threads on one socket. Every build wrote output bytes identical to dev's. The third commit alone is faster than the first attempt's whole commit, which took 19.3 s.\n\nSteps 2 and 3 slow the 10 MiB benchmark suite at 4 threads. Step 2 makes protein 2.2 times as slow and DNA up to 1.25 times. Step 3 adds 5 to 7% on five DNA rows.\n\nStill to do, after close scrutiny: huge-page advice for the text and buffers, and the gather arena (sufr-9340e8).",
       "commit": "ee1d7b4",
+      "branch": "bucket-steps"
+    },
+    {
+      "id": "a1f2ba1a",
+      "at": "2026-12-04T08:15:58.15168421Z",
+      "author": "Jack Roddy/0bf458eb",
+      "text": "`bucket-partitions` on origin is now `1d5221b`: dev `f154a6b` plus four commits. The earlier note lists the first three. The fourth, `1d5221b`, renames `turns` to `partitions` and changes no behaviour.\n\nLargest-first order did not help with buckets that split across threads. The build handed each partition's buckets to threads through `par_bridge`, largest first.\n\n| build | hg38 median at 48 threads | peak RSS |\n|---|---|---|\n| key order, `ee1d7b4` | 18.76 s | 7.92 GB |\n| largest first | 19.90 s | 7.50 GB |\n\nThe 10 MiB suite was 1 to 8% slower on every row. We dropped the change. We also deleted the local branch `target-partitions` at `6aeb589`.\n\nThe huge-page advice and the gather arena wait until Jeb approves and merges `bucket-partitions`.",
+      "commit": "1d5221b",
       "branch": "bucket-steps"
     }
   ],
