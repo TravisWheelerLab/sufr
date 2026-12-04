@@ -1,10 +1,10 @@
 {
   "slug": "benchmark-suite-location",
-  "text": "The benchmark suite is the cargo project `benchmarks/` on dev since `cc10d11`. From `benchmarks/`: `cargo run --release -- [NAME]`, 4 threads, 5 runs and 10 MiB fixtures by default, NAME a benchmark in `benchmarks/src/bench.rs` such as normal, long-n or mask-dna, or a prefix such as mask. It builds this tree unless `--bin label=PATH` is given; `--compare-to` adds one binary beside it. A first unrecorded run stops if two binaries write different output, so a change that moves the bytes is timed by hand.",
+  "text": "The benchmark suite is the cargo project `benchmarks/` on dev since `cc10d11`. Run `cargo run --release -- [NAME]` from `benchmarks/`, where NAME is a benchmark in `benchmarks/src/bench.rs` or a prefix such as mask. It defaults to 4 threads, 5 runs and 10 MiB fixtures. It builds this tree, or the binaries that `--bin label=PATH` names, and `--compare-to` adds one binary.\n\nIt stops before the timed runs if two binaries write different output. Time a change that moves the bytes by hand.",
   "created_at": "2026-11-03T22:47:05.419363109Z",
-  "updated_at": "2026-11-20T19:36:11.671139376Z",
+  "updated_at": "2026-12-04T09:09:19.374062949Z",
   "stamp": {
-    "commit": "03bc799",
-    "branch": "design-goals"
+    "commit": "af03f8f",
+    "branch": "bucket-steps"
   }
 }
