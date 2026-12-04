@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-03T10:15:14.028301053Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-03T14:17:25.37666186Z",
+  "updated_at": "2026-12-04T10:50:14.848853483Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -87,6 +87,14 @@
       "at": "2026-12-03T14:17:25.37665973Z",
       "author": "Travis/a4ae5d97",
       "text": "hg38 without `--dna` after the parallel preparation (`lcpstats/tieproto.timing8.hg38.log`, 32 threads, load 7 to 25, all outputs identical): unchanged 70.2 and 76.6 s; anchors with run lengths 75.1, 77.9 and 89.7 s; fallback only 85.8, 90.3 and 78.2 s. CPU 1,137 to 1,255 s throughout. The runs of one configuration differ by up to 15 s, so the two variants cannot be told apart on this machine, and the cost of anchors on this input is somewhere between the 4 s the sample takes and about 15 s. Code state: `libsufr/src/tie.rs` and two hooks in `build.rs`, uncommitted, on `tie-sample-proto`.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "ed466f9b",
+      "at": "2026-12-04T10:50:14.84884783Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs, final design (2026-12-04). hg38 without `--dna` spends 37 to 44 of its 64 to 71 s in the one turn that holds the tie of 160 million N suffixes. Now, in a tie whose suffixes open with a run of one character: each suffix gets an integer code from the length of its run and whether the character after the run is below or above the run's character, and the codes alone order suffixes whose run lengths differ; suffixes with equal lengths inside long runs (64 or more) are ordered by a rank of the long-run ends, sorted once when the sample is built, with their LCPs from a range minimum over those ends; equal lengths in short runs use the anchors after the run, or a direct comparison when no anchor is within 4,096 (the tie goes to the merge only when more than 1,024 suffixes are in that state). An earlier version sent the whole tie to the merge when any suffix was far from an anchor, and hg38 has 516 such suffixes, so it gained nothing. Measured, 32 threads, load 4 to 13, outputs identical: hg38 without `--dna` unchanged 64.1 s, anchors forced 34.0 and 41.3 s (the N turn 36.8 s to 5.5 s); with `--write-lcp` 73.9 s to 49.3 s. 104-build comparison on adversarial inputs all identical. A skip test exists (`SUFR_TIE_MIN_DUP`, default 25: skip the sample when under 25% of sampled phrases repeat; 0.85 s to decide on hg38) but with this change it would give up gains on hg38, so it should probably default off. Before this change (`lcpstats/tieproto.timing9.skip.log`): hg38 `--dna` unchanged 33.7 to 35.0 s, anchors forced 32.6 to 33.2 s, skip test 35.9 to 36.5 s.",
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     }
