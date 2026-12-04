@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-04T05:23:13.915392265Z",
+  "updated_at": "2026-12-04T07:55:24.132411995Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "634f4b57",
+      "at": "2026-12-04T07:55:24.132411295Z",
+      "author": "Jack Roddy/0bf458eb",
+      "text": "The first three items are on the branch `bucket-steps`, one commit each, on dev `f154a6b`.\n\n| item | commit | hg38 wall | peak RSS |\n|---|---|---|---|\n| dev | `f154a6b` | 31.4 s | 10.7 GB |\n| buckets as partitions | `686c786` | 31.2 s | 11.0 GB |\n| 22-bit key and per-thread histograms | `f28fbf8` | 21.4 s | 7.6 GB |\n| threads inside a large bucket | `ee1d7b4` | 18.8 s | 7.9 GB |\n\nEach row is the median of three runs with `--dna` at 48 threads on one socket. Every build wrote output bytes identical to dev's. The third commit alone is faster than the first attempt's whole commit, which took 19.3 s.\n\nSteps 2 and 3 slow the 10 MiB benchmark suite at 4 threads. Step 2 makes protein 2.2 times as slow and DNA up to 1.25 times. Step 3 adds 5 to 7% on five DNA rows.\n\nStill to do, after close scrutiny: huge-page advice for the text and buffers, and the gather arena (sufr-9340e8).",
+      "commit": "ee1d7b4",
+      "branch": "bucket-steps"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
