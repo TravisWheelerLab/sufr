@@ -1,0 +1,28 @@
+{
+  "id": "sufr-dd9802",
+  "title": "Build correctness",
+  "body": "Each child is a case where a build by `SuffixArrayBuilder` in `libsufr/src/build.rs` writes a wrong result or does less than its docs say.\n\n- sufr-b96ee1: some stored LCPs are one too high under a seed mask with a delimiter below `$`.\n- sufr-aa4802: one stray byte in a DNA text shortens the key.\n- sufr-a44965: a failed build leaves the output truncated.\n- sufr-6972e4: `--memory-budget` does not bound peak memory.",
+  "type": "milestone",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:20:21.082260006Z",
+  "updated_at": "2026-12-02T20:20:21.082260006Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}

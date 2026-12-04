@@ -1,0 +1,44 @@
+{
+  "id": "sufr-d217b7",
+  "title": "Do wider buckets give target-size partitions fine enough to pay for their cost?",
+  "body": "A bucket is the first characters of a suffix's key: `Packing::bucket` takes the top `bits_per_char * chars_per_bucket` bits, with `chars_per_bucket` set from `BUCKET_BITS` (16 on dev). `cut_partitions` and `cut_to_target` never split a bucket. A partition can therefore not be smaller than one bucket, and the bucket size sets the smallest target T that target-size partitions can reach.\n\n| bucket width | DNA characters | DNA bucket numbers | typical ACGT bucket on hg38 |\n|---|---|---|---|\n| 16 bits | 5 | 2^15 | about 3M suffixes |\n| 20 bits | 6 | 2^18 | about 750k |\n| 22 bits | 7 | 2^21 | about 190k |\n| 24 bits | 8 | 2^24 | about 48k |\n\nThe branch `turn-sort` reads the width from the temporary variable `SUFR_BUCKET_BITS`. At 20 and 22 bits the build's results did not change, and the notes on sufr-1ce9c5 hold the timings. At 22 bits with one histogram per thread, counting took 0.17 s and gathering 3.3 to 4.4 s, about as on dev.\n\n## Proposal\n\nA 24-bit round at 48 threads on hg38 and hs1, with target-size partitions at T 64k and 128k, once the count pass keeps 32-bit counters per thread. Report the count and gather phases beside the total.\n\n## Out of scope\n\n- Splitting a gathered bucket at sampled pivots, its own spike.\n- Partitions as ranges of 64-bit keys with no buckets, its own spike.\n\n## Open\n\n- At 24 bits, `partition_of` holds 2^24 entries, and each chunk's `counting_sort` in the gather scan spans the partitions of one turn. Neither has been measured at that size.",
+  "type": "spike",
+  "status": "closed",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [
+    "sufr-c9a45e",
+    "sufr-5591c6"
+  ],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-02T20:30:12.821297085Z",
+  "updated_at": "2026-12-03T05:15:19.797007449Z",
+  "closed_at": "2026-12-03T04:40:17.363713103Z",
+  "close_reason": "No beyond 22 bits. With three interleaved runs at 48 threads, 24-bit buckets at T 64k and 128k were no faster than 22 bits at T 256k on hg38 and 0.7 to 0.8 s slower on hs1, and partitions under about 190k suffixes did not shorten the sort; see the last note. 22 bits with target-size partitions is the working width.",
+  "resolution": "done",
+  "notes": [
+    {
+      "id": "6adcc704",
+      "at": "2026-12-03T04:40:17.351817137Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "The 24-bit round, three interleaved runs per build at 48 threads on node 1's first 48 physical cores. Every build uses largest-first order, a threshold of 4M, and the per-thread histograms with 32-bit counters from sufr-5591c6. The 24-bit builds wrote bytes identical to dev's, and other users took no measurable share of any run's cores. At the time, `cargo test` stopped at the two unit tests that pin 16-bit widths (`test_widths` and `test_key_at`), so `oracle.rs` and the CLI tests did not run. A later run with `--no-fail-fast` at 20, 22 and 24 bits, with and without largest first, passed every other test. The output bytes on hg38 and hs1 matched dev's in every timed run.\n\n| genome | build | partitions | wall median | wall range | count | gather | sort | peak memory |\n|---|---|---|---|---|---|---|---|---|\n| hg38 | fixed partition count (dev), one run | 1,011 | 31.16 s | | 0.11 s | 3.72 s | 21.18 s | 10.7 GiB |\n| hg38 | 22 bits, T 256k | 11,739 | 18.89 s | 18.86 to 19.60 s | 0.15 s | 3.01 s | 9.39 s | 7.4 GiB |\n| hg38 | 24 bits, T 128k | 27,400 | 20.62 s | 20.59 to 20.64 s | 0.36 s | 3.88 s | 10.18 s | 7.1 GiB |\n| hg38 | 24 bits, T 64k | 43,121 | 18.36 s | 18.01 to 20.57 s | 0.37 s | 3.35 s | 8.39 s | 7.2 GiB |\n| hs1 | fixed partition count (dev), one run | 979 | 36.52 s | | 0.12 s | 4.05 s | 25.61 s | 10.4 GiB |\n| hs1 | 22 bits, T 256k | 11,293 | 22.16 s | 21.94 to 22.42 s | 0.15 s | 3.90 s | 12.06 s | 7.4 GiB |\n| hs1 | 24 bits, T 128k | 27,349 | 22.85 s | 22.79 to 23.38 s | 0.33 s | 4.12 s | 12.27 s | 7.0 GiB |\n| hs1 | 24 bits, T 64k | 42,275 | 22.95 s | 22.49 to 23.02 s | 0.32 s | 4.30 s | 12.18 s | 7.0 GiB |\n\n- 24 bits does not pay. On hs1 both 24-bit builds are 0.7 to 0.8 s slower than 22 bits at T 256k. On hg38, T 64k is 0.5 s faster at the median with a range that covers the 22-bit build, and T 128k is 1.7 s slower in all three runs.\n- At 24 bits, counting takes about 0.2 s more than at 22 bits, and gathering 0.2 to 0.9 s more.\n- With the earlier rounds, T from 64k to 256k makes no consistent difference. Partitions smaller than a 22-bit bucket of about 190k suffixes do not shorten the sort.\n- Peak memory is 7.0 to 7.4 GiB for every new build against 10.4 to 10.7 GiB for dev. Nobody has looked at why.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T05:15:19.797007169Z"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    },
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  }
+}

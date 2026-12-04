@@ -1,0 +1,49 @@
+{
+  "id": "sufr-01c2c8",
+  "title": "Does sorting a turn's largest partitions first shorten the wait at its end?",
+  "body": "Each turn in `SuffixArrayBuilder::build` sorts its partitions with `into_par_iter`, which hands them to threads roughly in key order. A turn ends when its last partition ends. If a slow partition is picked up late, the other threads wait for it.\n\nIn the spike sufr-c9a45e, a simulation on one-thread partition times put largest-first scheduling well ahead of key order: at 32 threads on hg38, +63% over a perfect split against +96% for greedy key order.\n\n## Proposal\n\nWithin each turn, sort the partitions by suffix count, largest first, before `into_par_iter`. Their output offsets are unchanged, since each partition still writes to its own range. The order costs one sort of about 1,000 entries per turn.\n\nMeasure with target-size partitions at 22 bits, T 256k and 128k, P 4M, at 48 threads on hg38 and hs1, against the same builds in key order and against threaded buckets.\n\n## Open\n\n- Suffix count is a proxy for a partition's time. On hs1 the satellite partitions are slow without being large, so size order may not start them early enough. The spike on slow but small partitions covers that.",
+  "type": "spike",
+  "status": "closed",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:22:00.534515058Z",
+  "updated_at": "2026-12-03T05:15:19.780315089Z",
+  "closed_at": "2026-12-03T04:27:51.386234833Z",
+  "close_reason": "Largest-first order helps and stays in the design. Built on the branch turn-sort behind SUFR_LARGEST_FIRST, a shared counter over each turn's partitions by size. With five interleaved runs at 48 threads, target-size partitions at T 256k with largest first beat threaded buckets by 13% on hg38 and 3% on hs1; the last two notes hold the tables.",
+  "resolution": "done",
+  "notes": [
+    {
+      "id": "2e659e6f",
+      "at": "2026-12-03T04:05:01.502151234Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Built on the branch `turn-sort` behind a temporary variable, `SUFR_LARGEST_FIRST`. Each turn sorts its partitions' indices by suffix count, largest first. One rayon task per thread then takes the next index from a shared `AtomicUsize` until the list runs out. Handing the sorted list to `into_par_iter` would not do, since rayon splits a list in halves and starts its middle as early as its front. Partitions over the threshold still get threads inside them. At the time, `cargo test` stopped at the two unit tests that pin 16-bit widths (`test_widths` and `test_key_at`), so `oracle.rs` and the CLI tests did not run. A later run with `--no-fail-fast` at 20, 22 and 24 bits, with and without largest first, passed every other test. The output bytes on hg38 and hs1 matched dev's in every timed run.\n\nOne run each at 48 threads on node 1's first 48 physical cores, 22-bit buckets, threshold 4M for target-size partitions. Every build wrote bytes identical to dev's, and other users took at most 0.07% of each run's thread time.\n\n| genome | build | time | gather | sort | slowest turn's sort |\n|---|---|---|---|---|---|\n| hg38 | fixed partition count (dev) | 30.3 s | 3.66 s | 20.45 s | 3.49 s |\n| hg38 | target-size T 256k, key order | 19.3 s | 3.31 s | 9.44 s | 0.87 s |\n| hg38 | target-size T 256k, largest first | 18.1 s | 3.03 s | 8.55 s | 1.03 s |\n| hg38 | target-size T 128k, largest first | 21.6 s | 3.06 s | 12.01 s | 1.55 s |\n| hg38 | threaded buckets | 21.9 s | 4.28 s | 11.03 s | 1.13 s |\n| hs1 | fixed partition count (dev) | 36.9 s | 4.03 s | 26.24 s | 3.13 s |\n| hs1 | target-size T 256k, key order | 25.0 s | 4.39 s | 14.35 s | 1.86 s |\n| hs1 | target-size T 256k, largest first | 22.7 s | 3.94 s | 12.36 s | 1.41 s |\n| hs1 | target-size T 128k, largest first | 23.5 s | 3.93 s | 13.08 s | 1.49 s |\n| hs1 | threaded buckets | 22.75 s | 4.66 s | 11.54 s | 1.18 s |\n\n- Largest first cut the sort phase at T 256k by 0.9 s on hg38 and 2.0 s on hs1. On hs1 it brought the slowest turn from 1.86 s to 1.41 s.\n- T 128k was slower than T 256k on both genomes, by 3.5 s of sort on hg38 and 0.7 s on hs1, with only about 20% more partitions. Nobody has looked at why.\n- Threaded buckets took 21.9 s on hg38 here, against 19.1 s with the same settings in the round of sufr-1ce9c5: 11.03 s of sort against 9.14 s, and 4.28 s of gather against 3.36 s. That gap between two batches of the same build is larger than most of the differences between builds, so single runs can no longer rank these builds.",
+      "commit": "f154a6b",
+      "branch": "turn-sort",
+      "edited_at": "2026-12-03T05:15:19.780314789Z"
+    },
+    {
+      "id": "e9885872",
+      "at": "2026-12-03T04:19:37.254921602Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Repeats, interleaved by build within each round: five runs each of target-size partitions at T 256k with largest first and of threaded buckets, and three of T 256k's neighbour at T 128k with largest first. All at 48 threads on node 1's first 48 physical cores, 22-bit buckets, threshold 4M. Other users took at most 0.30% of any run's thread time on its cores and their siblings.\n\n| genome | build | runs | wall median | wall range | gather median | sort median | sort range |\n|---|---|---|---|---|---|---|---|\n| hg38 | target-size T 256k, largest first | 5 | 18.68 s | 18.37 to 20.24 s | 3.02 s | 9.15 s | 8.81 to 10.61 s |\n| hg38 | target-size T 128k, largest first | 3 | 18.59 s | 18.48 to 19.59 s | 3.04 s | 9.20 s | 9.06 to 10.06 s |\n| hg38 | threaded buckets | 5 | 21.56 s | 19.57 to 22.70 s | 4.20 s | 10.82 s | 9.66 to 12.06 s |\n| hs1 | target-size T 256k, largest first | 5 | 22.63 s | 22.42 to 23.91 s | 3.88 s | 12.48 s | 12.30 to 13.71 s |\n| hs1 | target-size T 128k, largest first | 3 | 23.19 s | 23.10 to 24.25 s | 3.95 s | 12.99 s | 12.84 to 13.97 s |\n| hs1 | threaded buckets | 5 | 23.32 s | 22.34 to 24.42 s | 4.56 s | 12.28 s | 11.48 to 13.43 s |\n\n- Target-size partitions at T 256k with largest first beat threaded buckets on hg38 by 2.9 s of median wall time, 13%, and on hs1 by 0.7 s, 3%. On hg38 the ranges barely touch. On hs1 they overlap.\n- Threaded buckets gather 0.7 to 1.2 s slower in every run. Its 16,000 to 20,000 partitions mean that many vectors behind mutexes in the gather scan, against 11,000 to 12,000 at T 256k.\n- On sort time alone, threaded buckets are 1.7 s slower on hg38 and 0.2 s faster on hs1.\n- The single-run slowdown at T 128k in the previous note was noise: T 128k and T 256k are within 0.6 s here.\n- Threaded buckets vary most: a 3.1 s wall range on hg38, against 1.9 s for T 256k.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    }
+  }
+}

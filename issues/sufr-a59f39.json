@@ -1,0 +1,64 @@
+{
+  "id": "sufr-a59f39",
+  "title": "Should a turn be sorted as threaded buckets or as target-size partitions?",
+  "body": "Three approaches to cutting a turn's suffixes into units of work and spreading them over threads have been built and measured. All three write the same `.sufr` bytes.\n\n- Fixed partition count, on dev. `cut_partitions` cuts the buckets into about 1,024 partitions (`-n`), and one thread sorts each partition in `sort_partition`. A partition's size follows the input's size.\n- Threaded buckets. Each nonempty bucket is its own partition. A partition over 8,192 suffixes is sorted with threads inside it: `par_sort_unstable_by_key` for the keys, then `order_runs`, which splits the tie-run loop with `rayon::join` at changes of key.\n- Target-size partitions. Buckets are packed into partitions of at most T suffixes by `cut_to_target`, and one thread sorts each partition. A partition over a threshold P can only be one oversized bucket, and it is sorted with threads inside, as in threaded buckets.\n\nThe code is on the local branch `turn-sort`, uncommitted, with patches under `tmp-claude/2026-12-02-partition-balance/`. Temporary variables select the approach: `SUFR_TARGET` sets T, `SUFR_PAR` sets P, `SUFR_BUCKET_BITS` sets the bucket width, and `-n 100000000` gives threaded buckets. The measurements are in the notes on sufr-1ce9c5.\n\n## Evidence so far\n\nBest runs at 48 threads, 22-bit buckets, one histogram per thread, one run each:\n\n| approach | hg38 | hs1 |\n|---|---|---|\n| fixed partition count, 16 bits | 31.3 s | 37.2 s |\n| threaded buckets | 19.1 s | 22.2 s |\n| target-size partitions, T 256k, P 4M | 19.9 s | 24.3 s |\n\n- On hg38 the gap between threaded buckets and target-size partitions is within the spread of single runs. On hs1 target-size partitions lose 2.1 s in the sort, to satellite buckets that are slow for one thread without being large.\n- Sorting about 48 even partitions with one thread each beat sorting the same suffixes as one list with all 48 threads by 1.69x on hg38 and 1.53x on hs1. One thread per partition does less work per suffix.\n- With one partition per thread, a turn waits for its slowest partition. Many more partitions than threads leave room for uneven ones.\n\n## Lean\n\nJack leans to target-size partitions: many more partitions than threads, each sorted by one thread, with special handling only for partitions one thread cannot finish in time. The plan on milestone sufr-3b7426 tests the ways to get there cheaply. Threaded buckets is the result to beat.",
+  "type": "decision",
+  "status": "closed",
+  "priority": 2,
+  "labels": [],
+  "parent": "sufr-3b7426",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T03:22:00.472144437Z",
+  "updated_at": "2026-12-03T22:11:27.205374987Z",
+  "closed_at": "2026-12-03T22:11:27.205374987Z",
+  "close_reason": "Jack chose bucket partitions (threaded buckets). Each nonempty bucket is a partition, with threads inside the large ones. The rebuild is sufr-a42f41, and the last note has the board.",
+  "resolution": "done",
+  "notes": [
+    {
+      "id": "25542618",
+      "at": "2026-12-03T06:23:07.873195231Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Evidence since this issue was filed, all at 48 threads with the default memory budget, 22-bit buckets and threshold 4M. With largest-first order (sufr-01c2c8), target-size partitions at T 256k beat threaded buckets over five interleaved runs: 18.7 s against 21.6 s on hg38 and 22.6 s against 23.3 s on hs1, medians. Later rounds put the same target-size build at 18.1 to 18.9 s on hg38 and 22.2 to 22.6 s on hs1, against 31.1 to 31.5 s and 36.5 to 37.2 s for dev. Partitions finer than T 256k did not pay at 22 or 24 bits (sufr-d217b7). Escaped DNA keys (sufr-4c4b36) helped hs1 and hurt hg38 and are set aside. Target-size partitions with largest first is the working design.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "38d455ad",
+      "at": "2026-12-03T07:30:07.928896113Z",
+      "author": "Jack Roddy/1192b73e",
+      "text": "Head-to-head on equal terms: 22-bit buckets, one 32-bit histogram per thread, `partition_of` as `u32`, the default memory budget, 48 threads on node 1's first 48 physical cores, five interleaved runs each. Threaded buckets here is `SUFR_TARGET=0`, one partition per nonempty bucket, with threads inside every partition over 8,192 suffixes. Each turn's sort now logs the process's CPU time from `/proc/self/stat`. Idle is the turn's sort wall time minus CPU time over 48. Rayon's idle threads spin before they sleep, and that counts as CPU, so idle reads low for both designs. The tests passed with and without largest first. The compared builds wrote bytes identical to dev's. Other users took 1.55% of one target-size run on hg38 and under 0.5% of the rest.\n\n| genome | build | wall median | wall range | gather | sort | sort CPU | idle in sort |\n|---|---|---|---|---|---|---|---|\n| hg38 | target-size T 256k, P 4M, largest first | 18.82 s | 18.53 to 20.08 s | 2.93 s | 9.32 s | 424 thread-s | 0.48 s, 5% |\n| hg38 | threaded buckets, key order | 19.06 s | 18.85 to 19.65 s | 3.04 s | 9.47 s | 421 thread-s | 0.61 s, 6% |\n| hg38 | threaded buckets, largest first | 26.32 s | 26.13 to 26.64 s | 3.09 s | 16.75 s | 666 thread-s | 2.88 s, 17% |\n| hs1 | target-size T 256k, P 4M, largest first | 22.74 s | 22.33 to 23.49 s | 3.80 s | 12.65 s | 441 thread-s | 3.47 s, 27% |\n| hs1 | threaded buckets, key order | 21.97 s | 21.87 to 23.17 s | 4.40 s | 11.31 s | 435 thread-s | 2.14 s, 19% |\n| hs1 | threaded buckets, largest first | 29.74 s | 29.56 to 30.24 s | 4.02 s | 19.43 s | 693 thread-s | 4.96 s, 26% |\n\nDev took 31.58 s on hg38 and 36.45 s on hs1, one run each.\n\n- In its own best form each design is within the spread of the other: target-size partitions 1% faster on hg38, threaded buckets 3% faster on hs1.\n- The 13% hg38 lead in sufr-01c2c8 is gone. Threaded buckets then gathered in 4.20 s, and now in 3.04 s. Since then `partition_of` went from `usize` to `u32`, and the histograms to 32-bit counters. Threaded buckets looks up 16,000 to 20,000 partitions per build, so the smaller table plausibly helped it most. Nobody has confirmed that by isolating the change.\n- The largest-first queue in `turn-sort` makes threaded buckets far slower and burns about 245 more thread-seconds of CPU. Nearly every threaded-buckets partition takes the threaded path, and each of the 48 queue tasks blocks in nested `rayon::join` calls while the others are busy. Its fair form is key order. Target-size partitions threads only two or three partitions and does not hit this.\n- On hs1 both designs still idle a fifth to a quarter of the sort phase, more than on hg38. That matches the satellite partitions in sufr-34593c.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "77430c7d",
+      "at": "2026-12-03T14:53:21.067475367Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Evidence from the night of 2026-12-03, round 9. Both designs now gather into one arena reused across turns, with the arena and the text on huge pages requested in code (sufr-749028), and neither uses the parallel top merge. Five clean interleaved runs per build at 48 threads on node 1, no run over 0.5% for other users, every build's bytes identical to dev's. Target-size partitions use 22 bits, T 256k, P 2M and largest first. Threaded buckets use 22 bits and key order.\n\n| genome | build | wall median | wall range | gather | sort | peak memory |\n|---|---|---|---|---|---|---|\n| hg38 | target-size partitions | 17.49 s | 17.20 to 17.73 s | 3.05 s | 8.87 s | 7.9 GB |\n| hg38 | threaded buckets | 17.97 s | 17.69 to 18.17 s | 3.16 s | 9.38 s | 8.6 GB |\n| hs1 | target-size partitions | 17.93 s | 17.50 to 18.02 s | 3.10 s | 9.44 s | 7.8 GB |\n| hs1 | threaded buckets | 18.52 s | 18.09 to 18.73 s | 3.27 s | 9.88 s | 8.5 GB |\n\nDev took 30.93 s on hg38 and 37.45 s on hs1, at 11.1 and 10.9 GB.\n\n- Target-size partitions are 0.5 to 0.6 s faster on both genomes. The ranges barely overlap, and the sort and gather medians both favour it. It also peaks 0.7 GB lower.\n- Splitting large partitions into pieces for one thread each, which would have removed the threaded path, was level with target-size partitions and was closed on sufr-6a0e9a. Without the threaded path, hs1's sort grew by 2.5 s (round 8 on sufr-749028). Target-size partitions therefore keep threads inside partitions over P, which in practice is the two to fourteen largest buckets.",
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    {
+      "id": "36930a27",
+      "at": "2026-12-03T22:11:27.1942981Z",
+      "author": "Jack Roddy/c6af7f55",
+      "text": "Board of 2026-12-03, dev against PR #20 (`sort-all-threads`, `615ad9d`) and both designs. Both designs used the gather arena and huge pages from sufr-9340e8, without the parallel top merge. Pinned to the first N physical cores of node 1, medians of three runs, every run clean, every output identical to dev's:\n\n| genome | threads | dev | PR #20 | target-size | threaded buckets |\n|---|---|---|---|---|---|\n| hg38 | 16 | 46.47 s, 8.05 GB | 39.33 s, 7.98 GB | 33.90 s, 7.09 GB | 35.40 s, 7.21 GB |\n| hg38 | 32 | 34.60 s, 9.78 GB | 26.33 s, 9.67 GB | 21.42 s, 7.57 GB | 23.10 s, 7.96 GB |\n| hg38 | 48 | 31.34 s, 11.30 GB | 23.07 s, 11.13 GB | 17.72 s, 7.95 GB | 19.34 s, 8.53 GB |\n| hs1 | 16 | 51.13 s, 7.82 GB | 41.88 s, 7.84 GB | 34.92 s, 6.93 GB | 36.59 s, 7.06 GB |\n| hs1 | 32 | 39.79 s, 9.57 GB | 28.35 s, 9.60 GB | 21.86 s, 7.41 GB | 23.00 s, 7.81 GB |\n| hs1 | 48 | 37.14 s, 11.00 GB | 24.77 s, 10.97 GB | 18.05 s, 7.82 GB | 20.03 s, 8.49 GB |\n\nPR #20 keeps dev's 1,024 partitions and 16-bit buckets. It adds threads inside every partition through an `order_runs` that splits runs with `rayon::join`, and a shared counter of partitions in key order. Both designs here already hold those ideas.\n\nJack chose threaded buckets, which the next work calls bucket partitions: each nonempty bucket is a partition, with threads inside the large ones. It is rebuilt on dev as one commit per idea in sufr-a42f41.",
+      "commit": "f154a6b",
+      "branch": "dev"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "f154a6b",
+      "branch": "turn-sort"
+    },
+    "closed": {
+      "commit": "f154a6b",
+      "branch": "dev"
+    }
+  }
+}
