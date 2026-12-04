@@ -271,40 +271,50 @@ impl SuffixArrayBuilder {
 
         let now = Instant::now();
         let num_buckets = packing.num_buckets();
-        let counts = (0..text.len().div_ceil(CHUNK_SIZE))
+        // this pass uses for_each and one ThreadLocal
+        // histogram per thread in place of fold. fold made
+        // a copy of the histogram for each rayon job. at 22
+        // bits those copies took about 5 s of a 48-thread
+        // hg38 build.
+        //
+        // a counter of type W cannot overflow, because no
+        // count exceeds the length of the text.
+        let histograms: ThreadLocal<RefCell<Vec<W>>> = ThreadLocal::new();
+        (0..text.len().div_ceil(CHUNK_SIZE))
             .into_par_iter()
-            .fold(
-                || vec![0; num_buckets],
-                |mut counts, chunk| {
-                    let start = chunk * CHUNK_SIZE;
-                    let end = (start + CHUNK_SIZE).min(text.len());
-                    #[cfg(target_arch = "x86_64")]
-                    if bmi2 {
-                        // SAFETY: bmi2 is the CPU check from has_bmi2
-                        unsafe {
-                            count_chunk_bmi2(
-                                text,
-                                keep,
-                                scheme,
-                                start..end,
-                                &mut counts,
-                            )
-                        };
-                        return counts;
+            .for_each(|chunk| {
+                let start = chunk * CHUNK_SIZE;
+                let end = (start + CHUNK_SIZE).min(text.len());
+                let mut counts = histograms
+                    .get_or(|| RefCell::new(vec![W::default(); num_buckets]))
+                    .borrow_mut();
+                #[cfg(target_arch = "x86_64")]
+                if bmi2 {
+                    // SAFETY: bmi2 is the CPU check from has_bmi2
+                    unsafe {
+                        count_chunk_bmi2(text, keep, scheme, start..end, &mut counts)
+                    };
+                    return;
+                }
+                count_chunk(text, keep, scheme, start..end, &mut counts);
+            });
+        let histograms: Vec<Vec<W>> =
+            histograms.into_iter().map(RefCell::into_inner).collect();
+        let mut counts = vec![0; num_buckets];
+        counts
+            .par_chunks_mut(SUM_CHUNK)
+            .enumerate()
+            .for_each(|(i, total)| {
+                let start = i * SUM_CHUNK;
+                for histogram in &histograms {
+                    let part = &histogram[start..start + total.len()];
+                    for (total, &count) in total.iter_mut().zip(part) {
+                        *total += count.to_usize();
                     }
-                    count_chunk(text, keep, scheme, start..end, &mut counts);
-                    counts
-                },
-            )
-            .reduce(
-                || vec![0; num_buckets],
-                |mut total, counts| {
-                    for (total, count) in total.iter_mut().zip(counts) {
-                        *total += count;
-                    }
-                    total
-                },
-            );
+                }
+            });
+        // free the histograms before the turns allocate
+        drop(histograms);
         let mut buckets = vec![];
         let mut ranges = vec![];
         let mut index_of = vec![0; num_buckets];
@@ -776,8 +786,24 @@ const CHUNK_SIZE: usize = 1 << 19;
 
 /// The number of bits in a bucket number.
 //
-// TODO: no commit or comment records why this is 16
-const BUCKET_BITS: u32 = 16;
+// when the build wrote each bucket to a file, 16 bits
+// kept the number of files manageable. the build no
+// longer writes buckets to files. we can now tune the
+// width.
+//
+// a wider bucket number spreads the suffixes over more
+// buckets. the average bucket then holds fewer suffixes.
+// smaller buckets are usually easier to balance across
+// the threads of the sort.
+//
+// in a round on hg38 and hs1 at 48 threads, 24-bit
+// buckets were no faster than 22-bit buckets. the count
+// and gather passes took 0.2 to 0.9 s longer at 24 bits.
+const BUCKET_BITS: u32 = 22;
+
+/// The number of buckets each task adds up when the
+/// histograms are summed.
+const SUM_CHUNK: usize = 1 << 14;
 
 /// The maximum number of windows that a mask can contain.
 const MAX_WINDOWS: usize = 4;
@@ -1179,18 +1205,20 @@ fn has_bmi2() -> bool {
 /// Count the suffixes of `positions` whose first byte `keep` marks into
 /// `counts` by bucket.
 #[inline(always)]
-fn count_chunk<S: KeyScheme>(
+fn count_chunk<W: Int, S: KeyScheme>(
     text: &[u8],
     keep: &[bool; 256],
     scheme: &S,
     positions: Range<usize>,
-    counts: &mut [usize],
+    counts: &mut [W],
 ) {
     let packing = scheme.packing();
+    let one = W::from_usize(1);
     let mut state = scheme.start(text, positions.start);
     for i in positions {
         if keep[text[i] as usize] {
-            counts[packing.bucket(scheme.key(&state))] += 1;
+            let count = &mut counts[packing.bucket(scheme.key(&state))];
+            *count = *count + one;
         }
         scheme.advance(text, i, &mut state);
     }
@@ -1199,12 +1227,12 @@ fn count_chunk<S: KeyScheme>(
 /// `count_chunk`, compiled with BMI2.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "bmi2")]
-fn count_chunk_bmi2<S: KeyScheme>(
+fn count_chunk_bmi2<W: Int, S: KeyScheme>(
     text: &[u8],
     keep: &[bool; 256],
     scheme: &S,
     positions: Range<usize>,
-    counts: &mut [usize],
+    counts: &mut [W],
 ) {
     count_chunk(text, keep, scheme, positions, counts)
 }
@@ -1882,9 +1910,9 @@ mod test {
         let dna = packing(b"$%ACGNT");
         assert_eq!(
             (dna.bits_per_char, dna.chars_per_key, dna.chars_per_bucket),
-            (3, 21, 5)
+            (3, 21, 7)
         );
-        assert_eq!(dna.num_buckets(), 32768);
+        assert_eq!(dna.num_buckets(), 1 << 21);
 
         let protein = packing(b"$%*-ABCDEFGHIKLMNPQRSTVWY");
         assert_eq!(
@@ -1893,7 +1921,7 @@ mod test {
                 protein.chars_per_key,
                 protein.chars_per_bucket
             ),
-            (5, 12, 3)
+            (5, 12, 4)
         );
 
         let bytes: Vec<u8> = (0..=255).collect();
@@ -1911,7 +1939,7 @@ mod test {
         let one = packing(b"$");
         assert_eq!(
             (one.bits_per_char, one.chars_per_key, one.chars_per_bucket),
-            (1, 64, 16)
+            (1, 64, 22)
         );
     }
 
@@ -1924,10 +1952,8 @@ mod test {
         // A C G T N A $ and 14 characters past the end
         let key = packing.key_at(text, 0);
         assert_eq!(key, packed(&[1, 2, 3, 5, 4, 1, 0], 3));
-        assert_eq!(
-            packing.bucket(key),
-            packed(&[1, 2, 3, 5, 4], 3) as usize >> 49
-        );
+        // the bucket is the first 7 characters, 21 bits
+        assert_eq!(packing.bucket(key), key as usize >> 43);
 
         // N A $ and the rest past the end
         assert_eq!(packing.key_at(text, 4), packed(&[4, 1, 0], 3));

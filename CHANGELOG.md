@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sufr create` sorts each bucket of leading characters separately. In
   0.8.0, `sufr create` grouped adjacent buckets into 1,024 partitions
   of about equal size. The output is unchanged.
+- `sufr create` counts suffixes into buckets of the first 22 bits of
+  the key, up from 16. For DNA, a bucket is the first 7 characters, up
+  from 5. Each thread counts into one histogram. In 0.8.0, rayon made a
+  copy of the histogram for each piece of work that it split. The
+  output is unchanged.
 
 ### Removed
 
