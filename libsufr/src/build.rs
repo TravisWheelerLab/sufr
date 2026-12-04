@@ -313,7 +313,7 @@ impl SuffixArrayBuilder {
                     }
                 }
             });
-        // free the histograms before the turns allocate
+        // free the histograms before the partitions allocate
         drop(histograms);
         let mut buckets = vec![];
         let mut ranges = vec![];
@@ -365,13 +365,13 @@ impl SuffixArrayBuilder {
         let budget = self.memory_budget.unwrap_or(text.len());
         let mut first_suffixes = vec![];
         let mut last_suffixes = vec![];
-        for turn in turns(&ranges, budget / per_suffix) {
+        for partition in partitions(&ranges, budget / per_suffix) {
             let now = Instant::now();
-            let first = turn.start;
-            let count = turn.len();
+            let first = partition.start;
+            let count = partition.len();
             let lo = buckets[first];
-            let width = buckets[turn.end - 1] + 1 - lo;
-            let gathered: Vec<Mutex<(Vec<W>, Vec<u64>)>> = turn
+            let width = buckets[partition.end - 1] + 1 - lo;
+            let gathered: Vec<Mutex<(Vec<W>, Vec<u64>)>> = partition
                 .map(|i| {
                     let len = ranges[i].len();
                     Mutex::new((Vec::with_capacity(len), Vec::with_capacity(len)))
@@ -1267,10 +1267,10 @@ fn gather_chunk<W: Int, S: KeyScheme>(
         let bucket = packing.bucket(key);
         // with wrapping_sub, one unsigned compare tests
         // lo <= bucket < lo + width. that test gives the
-        // same answer for most suffixes in any turn. with
-        // two compares, lo <= bucket was true for about
-        // half the suffixes in the middle turns. the scan
-        // ran three times slower there.
+        // same answer for most suffixes in any partition.
+        // with two compares, lo <= bucket was true for
+        // about half the suffixes in the middle partitions.
+        // the scan ran three times slower there.
         if keep[text[i] as usize] && bucket.wrapping_sub(lo) < width {
             suffixes[n] = W::from_usize(i);
             keys[n] = key;
@@ -1298,25 +1298,25 @@ fn gather_chunk_bmi2<W: Int, S: KeyScheme>(
     gather_chunk(text, keep, scheme, positions, lo, width, suffixes, keys)
 }
 
-/// Split the buckets into turns of at most `max_suffixes` suffixes.
+/// Split the buckets into partitions of at most `max_suffixes` suffixes.
 /// When one bucket holds more than `max_suffixes` suffixes, that bucket
-/// becomes a whole turn.
-fn turns(ranges: &[Range<usize>], max_suffixes: usize) -> Vec<Range<usize>> {
-    let mut turns = vec![];
+/// becomes a whole partition.
+fn partitions(ranges: &[Range<usize>], max_suffixes: usize) -> Vec<Range<usize>> {
+    let mut partitions = vec![];
     let mut first = 0;
     let mut taken = 0;
     for (i, range) in ranges.iter().enumerate() {
         if taken > 0 && taken + range.len() > max_suffixes {
-            turns.push(first..i);
+            partitions.push(first..i);
             first = i;
             taken = 0;
         }
         taken += range.len();
     }
     if first < ranges.len() {
-        turns.push(first..ranges.len());
+        partitions.push(first..ranges.len());
     }
-    turns
+    partitions
 }
 
 /// `values` in the order of `key(i)` for each index `i`, every key
@@ -1636,8 +1636,8 @@ fn find_lcp(
 #[cfg(test)]
 mod test {
     use super::{
-        allowed_table, counting_sort, find_lcp, keep_table, normalize, rare_bytes,
-        rare_warning, read_sequence_file, turns, KeyScheme, MaskedKeys, Packing,
+        allowed_table, counting_sort, find_lcp, keep_table, normalize, partitions,
+        rare_bytes, rare_warning, read_sequence_file, KeyScheme, MaskedKeys, Packing,
         SuffixArrayBuilder, AMINO_ACID_CODES, NUCLEOTIDE_CODES, STOP_CODE,
     };
     use crate::{
@@ -2111,13 +2111,13 @@ mod test {
     }
 
     #[test]
-    fn test_turns() {
+    fn test_partitions() {
         let ranges = [0..6, 6..12, 12..16];
-        assert_eq!(turns(&ranges, 100), vec![0..3; 1]);
-        assert_eq!(turns(&ranges, 6), [0..1, 1..2, 2..3]);
-        assert_eq!(turns(&ranges, 10), [0..1, 1..3]);
-        // a bucket over the limit becomes a whole turn
-        assert_eq!(turns(&ranges, 1), [0..1, 1..2, 2..3]);
+        assert_eq!(partitions(&ranges, 100), vec![0..3; 1]);
+        assert_eq!(partitions(&ranges, 6), [0..1, 1..2, 2..3]);
+        assert_eq!(partitions(&ranges, 10), [0..1, 1..3]);
+        // a bucket over the limit becomes a whole partition
+        assert_eq!(partitions(&ranges, 1), [0..1, 1..2, 2..3]);
     }
 
     #[test]
