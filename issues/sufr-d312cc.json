@@ -1,0 +1,30 @@
+{
+  "id": "sufr-d312cc",
+  "title": "create still writes each partition from the worker that sorted it",
+  "body": "Writes were a small share of its time on CHM13 (12 of about 490 thread-seconds without LCP, 87 with), so the gain from `io::Writer` there is unmeasured and probably small. Queuing the text write would let it overlap the sort, about 1.8 s of 44 s.",
+  "type": "spike",
+  "status": "open",
+  "priority": 4,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.902070134Z",
+  "updated_at": "2026-12-03T09:42:54.902070134Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

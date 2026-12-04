@@ -1,0 +1,30 @@
+{
+  "id": "sufr-d919d3",
+  "title": "The append code is built with Rust 1.88",
+  "body": "The crates declare `rust-version = \"1.88\"`, and the branch was built only with rustc 1.94. CI does not pin a toolchain.",
+  "type": "task",
+  "status": "open",
+  "priority": 3,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.787287724Z",
+  "updated_at": "2026-12-03T09:42:54.787287724Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

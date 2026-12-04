@@ -1,0 +1,30 @@
+{
+  "id": "sufr-86c65f",
+  "title": "sufr can remove sequences from a file without a rebuild",
+  "body": "Dropping only the suffix array entries of a removed sequence, and leaving its bytes in the text, keeps every other suffix in order.",
+  "type": "feature",
+  "status": "open",
+  "priority": 3,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.542788489Z",
+  "updated_at": "2026-12-03T09:42:54.542788489Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

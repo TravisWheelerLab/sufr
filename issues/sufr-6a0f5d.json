@@ -1,0 +1,30 @@
+{
+  "id": "sufr-6a0f5d",
+  "title": "append writes no faster than one thread can write one file",
+  "body": "About 1.85 GB/s on CHM13 on ext4, where buffered writes to one file take turns. Going faster means writing fewer bytes or more than one file, which are format changes, or direct I/O, which is untested.",
+  "type": "spike",
+  "status": "open",
+  "priority": 4,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.865113604Z",
+  "updated_at": "2026-12-03T09:42:54.865113604Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "sufr-17dda4",
+  "title": "sufr append: work left after PR 16",
+  "body": "PR 16 (`append-merge` into `dev`) adds `sufr append`. These items were open in the branch's `TODO.md` when it moved to foam on 2026-12-03. Notes, benchmark scripts and logs: `~/notebook/2026/11-28-sufr-analysis` on catalyst.",
+  "type": "milestone",
+  "status": "open",
+  "priority": 3,
+  "labels": [
+    "append"
+  ],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.467686574Z",
+  "updated_at": "2026-12-03T09:42:54.467686574Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

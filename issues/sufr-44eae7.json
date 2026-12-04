@@ -1,0 +1,173 @@
+{
+  "id": "sufr-44eae7",
+  "title": "Order runs of equal keys by anchor ranks: branch anchor-ties, pushed, no PR yet",
+  "body": "Branch `tie-sample-proto` off `7b49e67`, worktree `~/git/sufr-tie-proto`. Environment variable `SUFR_TIE` picks `dc` or `anchor`; unset keeps the LCP merge. No `--write-lcp`. Done when: both give the same bytes as `7b49e67` on mtb200 and CHM13 and both are timed against it at 32 threads. Follows `sufr-21eba1`.",
+  "type": "spike",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T10:00:13.995511455Z",
+  "updated_at": "2026-12-04T20:39:52.402441504Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [
+    {
+      "id": "9cc8fba6",
+      "at": "2026-12-03T10:03:29.303235601Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Both schemes are in `libsufr/src/tie.rs` on `tie-sample-proto` (uncommitted), switched by `SUFR_TIE=dc|anchor` with `SUFR_TIE_V`, `SUFR_TIE_W`, `SUFR_TIE_P`. A tie run is sorted with `sort_unstable_by`: compare at most v bytes (cover) or up to the next anchor plus w (anchors), then compare sample ranks. Sample ranks come from sorting the first stretch of each sample and prefix doubling. The sample is skipped under a seed mask or `--write-lcp`. Output is byte-identical to the unchanged build on `data/inputs/{1,2,3,uniprot}.fa`, a synthetic set with long A and AC runs, 60 MB of mtb200 and 30 MB of CHM13, for v = 256 and 32 and p = 64 and 8. Timed runs on full mtb200 and CHM13 write to `lcpstats/tieproto.timing.log` in the notebook folder.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "d3dd53c8",
+      "at": "2026-12-03T10:24:36.1331111Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Cover dropped at Travis's direction, 2026-12-03; the branch holds anchors only, and sample ranking now re-sorts only the entries that still tie after naming. 32 threads, load average 30 to 110 from other users, outputs identical to the unchanged build. mtb200: unchanged 39.9 and 38.8 s; anchors one in 64: 10.2 s (sample 3.1 s); one in 128: 9.4 and 9.3 s (1.8 s); one in 256: 9.3 and 9.5 s (1.0 s). CHM13: unchanged 23.2 and 26.8 s; one in 64: 26.0 and 28.8 s (5.8 to 6.7 s); one in 128: 24.2 and 24.6 s (3.2 to 3.4 s); one in 256: 26.0 and 25.4 s (2.3 to 2.4 s). Before the ranking change CHM13 at one in 64 took 38 s with 17.5 s in the sample. Logs: `lcpstats/tieproto.timing.log` and `tieproto.timing2.log` in the notebook folder. Next: quiet-machine reruns, ecoli200 and the 2000-genome sets, and `--write-lcp`.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "a331a44b",
+      "at": "2026-12-03T11:04:38.954116573Z",
+      "author": "Travis/a4ae5d97",
+      "text": "`--write-lcp` now works with anchors (uncommitted). The LCP of two tied suffixes that agree through their anchor is the distance to the anchor plus the LCP of the two anchor suffixes; that comes from an LCP array over the anchors in rank order (filled by a Kasai-style walk in text order) and a block range-minimum lookup. SA and LCP are byte-identical to the unchanged build on `small.fa`, `uniprot.fa`, `2.fa`, 60 MB of mtb200 and 30 MB of CHM13 at one in 128 and one in 8. Not yet timed, and not yet checked on full inputs.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "f310be22",
+      "at": "2026-12-03T11:50:25.166802814Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Wider inputs, 32 threads, load average 10 to 32, every anchor output identical to the unchanged build (`lcpstats/tieproto.timing3.log`). ecoli200: unchanged 32.6 s; anchors one in 128: 12.4 and 11.7 s; one in 256: 12.3 s. mtb2000 (8.9 GB): unchanged 1,028 s; one in 128: 153.0 and 150.8 s (sample 22 to 23 s); one in 256: 150.9 s (sample 10 s). ecoli1500 (7.8 GB): unchanged 652 s; one in 128: 123.3 and 122.2 s (sample 14 s); one in 256: 132.4 s. Peak memory rose by at most 1.6 GB (mtb2000 24.5 to 25.7 GB, ecoli1500 19.6 to 21.2 GB). libsais in `/data/sufr-bench/final/results.tsv`: mtb2000 229 s, ecoli1500 168 s.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "f72ec4ac",
+      "at": "2026-12-03T11:58:35.471522346Z",
+      "author": "Travis/a4ae5d97",
+      "text": "`--write-lcp` timed on full inputs, 32 threads, load average 15 to 27, SA and LCP identical to the unchanged build in every run (`lcpstats/tieproto.timing4.lcp.log`). mtb200: unchanged 58.5 s; anchors one in 128: 13.5 and 18.6 s. ecoli200: 36.3 s; 22.7 and 20.4 s. CHM13: 44.4 s; 44.3 and 39.9 s. CPU time: mtb200 1,753 to about 290 s, ecoli200 957 to 372 s. The wall times with LCP spread more than the CPU times do (mtb200 13.5 against 18.6 s at the same CPU), as the append work also saw when writing an LCP array. Still uncommitted; still behind `SUFR_TIE` and a process-wide global.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "dc8a40c3",
+      "at": "2026-12-03T12:42:09.63589267Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Stray letters and hg38 without `--dna`, 32 threads, load 15 to 31, anchors one in 128, outputs identical to the unchanged build (`lcpstats/tieproto.timing5.alphabet.log`). mtb200 clean: unchanged 52.3 s, anchors 10.3 s. mtb200 with 60 stray letters of 3 kinds (4-bit keys, 16 characters): 58.8 s, anchors 15.0 s. mtb200 with 96 of 12 kinds (5 bits, 12 characters): 67.3 s, anchors 24.2 s. CHM13 with 60 of 3 kinds: 52.7 s, anchors 47.3 s, against about 24 s clean for both. So anchors do not remove the cost of a widened key. hg38 without `--dna` under anchors had run 34 minutes when checked and was heading for the 40-minute limit; the likely cause is a long run of N with no anchor in it, where each comparison reads to the end of the run. A rule for such runs is needed before anchors can be a default.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "5dfa096c",
+      "at": "2026-12-03T12:50:25.922337828Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs of one character are confirmed quadratic under anchors. hg38 without `--dna`: unchanged build 71.3 s, anchors killed at the 40-minute limit. Reproduced small: 5 Mb of random DNA holding runs of 300,000 and 200,000 N takes 0.13 s unchanged and 32.6 s with anchors (w = 16 and w = 12 alike), all of it in the one partition that holds the N suffixes; output identical. The run has no anchor, so each comparison reads to the end of the run. Fix this before anchors can be a default: fall back to the LCP merge for a tie run whose suffixes are far from an anchor, or force anchors inside periodic stretches.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "a98ed3d8",
+      "at": "2026-12-03T14:05:49.571927129Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs, second pass (2026-12-03). Two faults in the prototype were found and fixed: the sort compared byte by byte (mtb200 CPU 213 s to over 600 s), and the search for the next anchor had no limit, so the fallback alone still hung on hg38. Now: `run_from` gives a suffix's run length from a table of runs of 64 or more (binary search); two suffixes with different run lengths are ordered by one byte each at the shorter length; a tie run with a suffix more than `SUFR_TIE_FAR` (4,096) from an anchor returns to the LCP merge; the per-tie preparation is parallel above 65,536 suffixes and stops at the first far suffix. 104 builds over three adversarial inputs (`nasty1..3.fa` in the scratchpad: colliding run lengths, periodic stretches, sequences ending in runs, duplicates) plus the earlier inputs, two densities, two far limits, run lengths on and off, with and without LCP: all identical to the unchanged build. Timing before the parallel preparation (`lcpstats/tieproto.timing7.runs.log`, 32 threads, load 13 to 26): hg38 without `--dna` unchanged 65.8 s, run lengths 78.8 and 96.1 s, fallback 72.9 and 83.7 s, at about equal CPU; mtb200 unchanged 56.3 s, anchors 13.9 to 15.6 s (CPU 235 s); CHM13 unchanged 36.6 s, anchors 31.9 to 37.1 s.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "c7d50f90",
+      "at": "2026-12-03T14:17:25.37665973Z",
+      "author": "Travis/a4ae5d97",
+      "text": "hg38 without `--dna` after the parallel preparation (`lcpstats/tieproto.timing8.hg38.log`, 32 threads, load 7 to 25, all outputs identical): unchanged 70.2 and 76.6 s; anchors with run lengths 75.1, 77.9 and 89.7 s; fallback only 85.8, 90.3 and 78.2 s. CPU 1,137 to 1,255 s throughout. The runs of one configuration differ by up to 15 s, so the two variants cannot be told apart on this machine, and the cost of anchors on this input is somewhere between the 4 s the sample takes and about 15 s. Code state: `libsufr/src/tie.rs` and two hooks in `build.rs`, uncommitted, on `tie-sample-proto`.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "ed466f9b",
+      "at": "2026-12-04T10:50:14.84884783Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Long runs, final design (2026-12-04). hg38 without `--dna` spends 37 to 44 of its 64 to 71 s in the one turn that holds the tie of 160 million N suffixes. Now, in a tie whose suffixes open with a run of one character: each suffix gets an integer code from the length of its run and whether the character after the run is below or above the run's character, and the codes alone order suffixes whose run lengths differ; suffixes with equal lengths inside long runs (64 or more) are ordered by a rank of the long-run ends, sorted once when the sample is built, with their LCPs from a range minimum over those ends; equal lengths in short runs use the anchors after the run, or a direct comparison when no anchor is within 4,096 (the tie goes to the merge only when more than 1,024 suffixes are in that state). An earlier version sent the whole tie to the merge when any suffix was far from an anchor, and hg38 has 516 such suffixes, so it gained nothing. Measured, 32 threads, load 4 to 13, outputs identical: hg38 without `--dna` unchanged 64.1 s, anchors forced 34.0 and 41.3 s (the N turn 36.8 s to 5.5 s); with `--write-lcp` 73.9 s to 49.3 s. 104-build comparison on adversarial inputs all identical. A skip test exists (`SUFR_TIE_MIN_DUP`, default 25: skip the sample when under 25% of sampled phrases repeat; 0.85 s to decide on hg38) but with this change it would give up gains on hg38, so it should probably default off. Before this change (`lcpstats/tieproto.timing9.skip.log`): hg38 `--dna` unchanged 33.7 to 35.0 s, anchors forced 32.6 to 33.2 s, skip test 35.9 to 36.5 s.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "6d8d5fb4",
+      "at": "2026-12-04T11:16:52.512891026Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Benchmark artefact found 2026-12-04: a build that overwrites an existing output file pays several seconds after the suffix array is written. CHM13, unchanged build, same binary: output file absent, 27.1 s with 0.5 s after the last log line of the build; output file present from the run before, 36.5 s with 8.4 s there. Nothing in `create` renames or syncs, so the time is in closing the file; my guess, not checked, is ext4 flushing a file that was truncated and rewritten (`auto_da_alloc`). Timing batches 4 to 10 (`tieproto.timing4` to `timing10`) wrote to fixed file names without deleting them first, so every wall time in them carries this, and a faster build leaves more to flush. Batches 1 to 3 deleted outputs first. In the phase logs for CHM13 the sort itself takes 19.1 to 19.7 s unchanged and 16.2 s with anchors, and the sample 3.8 to 4.0 s. `tieproto.timing11.fresh.log` repeats the final batch with outputs deleted before each build.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "549a9b95",
+      "at": "2026-12-04T11:37:54.405188389Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Final batch with each output deleted before its build (`lcpstats/tieproto.timing11.fresh.log`), 32 threads, load 11 to 30, anchors forced on, one in 128, every output identical. hg38 without `--dna`: unchanged 67.9, 69.0, 70.2 s; anchors 34.0, 34.3, 34.8 s. hg38 `--dna`: 25.9, 26.3, 26.4 s; anchors 28.2, 27.8, 28.1 s. CHM13: 27.4, 26.7, 26.5 s; anchors 27.9, 28.1, 28.3 s. mtb200: 57.5, 55.8, 56.6 s; anchors 10.9, 11.1, 11.0 s. ecoli200: 33.9, 32.9 s; anchors 13.6, 13.3 s. mtb200 with 96 stray letters: 63.1 s; 20.5 s. CHM13 with 60 stray letters: 50.9 s; 49.5 s. Sample 4.0 to 4.2 s on the human genomes, 2.2 s on the 200-genome sets. Peak memory up 0.1 to 1.3 GB. So a single genome loses 1.2 to 1.8 s (4 to 7%) with anchors always on: the sample costs about 4 s and the sort gets back about 3. Open choice: always on; or the skip test (0.85 s to decide) with the run-length ordering kept independent of the sample so hg38 without `--dna` keeps its gain; or a cheaper sample.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "de9f3cd1",
+      "at": "2026-12-04T12:57:26.812309035Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Cheaper sample (2026-12-04): phrases are sorted on their first 16 bytes before any whole-phrase comparison (2.19 s to 0.41 s on CHM13), long runs are found by probing every 32nd position (0.48 s to 0.05 s), the anchor list is built in parallel, and the distinct-phrase count for the log is gone. Sample build: CHM13 4.0 s to 1.5 s, mtb200 2.2 s to 1.3 s. 104-build comparison all identical. Timings with fresh outputs (`lcpstats/tieproto.timing12.cheap.log`), 32 threads, load 10 to 28, anchors forced on, every output identical: CHM13 unchanged 26.9, 26.8, 26.7 s, anchors 25.8, 25.1, 25.6 s; hg38 `--dna` 25.9, 26.2, 25.0 s, anchors 25.3, 25.0, 25.3 s; hg38 without `--dna` 76.5, 64.7 s, anchors 31.9, 32.5 s; mtb200 52.2, 52.7 s, anchors 9.9, 10.0 s; ecoli200 32.9, 32.2 s, anchors 12.1, 12.1 s. With `--write-lcp`, one run each: CHM13 30.6 s, anchors 30.1 s; mtb200 57.1 s, 12.6 s; hg38 without `--dna` 67.8 s, 39.5 s. No input measured loses now, so the skip test (`SUFR_TIE_MIN_DUP`) can be deleted. Peak memory up 0.1 to 1.3 GB (2.8 GB on hg38 without `--dna` with LCP). Still a prototype: environment switch, process-wide global, step timers in the log, uncommitted.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "672a5510",
+      "at": "2026-12-04T14:33:52.012894955Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Made into a branch (2026-12-04, still uncommitted on `tie-sample-proto`): `libsufr/src/anchors.rs` replaces `tie.rs`. No environment switch, no global, no skip test, no step timers. `UnmaskedKeys` holds `Option<Anchors>`, built in `construct`; `SuffixArrayBuilder::with_anchors` (unstable feature) turns it off for tests. A window of one repeated character is never an anchor. A text whose anchor count or LCPs do not fit 32 bits gets no anchors. Tests: 7 unit tests in `anchors.rs` against brute-force sorts, and `libsufr/tests/anchors.rs`, which builds four inputs with and without anchors under four flag sets and compares bytes (a trace confirmed it reaches the parallel path, long runs, direct comparison and both returns to the merge). Twelve deliberate faults were each caught by the unit tests. `cargo test --release` passes; `cargo test` (debug) passes except `fasta::tests::test_random`, which is `sufr-bad34b` and not from this branch; clippy shows only the two warnings `dev` has; fmt and doc clean. Benchmark against `/data/sufr-bench/final/sufr-locked` running: `lcpstats/branch.timing1.log`, script `/data/sufr-bench/tieproto/branch_bench.sh`.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "83ac961f",
+      "at": "2026-12-04T15:39:58.873472709Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Branch benchmark against `/data/sufr-bench/final/sufr-locked` (`7b49e67`), 32 threads, fresh outputs, load 11 to 34, every output identical (`lcpstats/branch.timing1.log`, `branch.timing2.lcp.log`). mtb2000 1,016 s to 153 s (peak 24.8 to 26.2 GB); ecoli1500 636 s to 130 s; mtb200 52.7, 56.9, 55.1 s to 10.1, 10.2, 9.9 s; ecoli200 32.5, 32.7 s to 12.1, 12.1 s; hg38 without `--dna` 71.8, 62.2 s to 31.4, 32.4 s; CHM13 27.1, 27.3, 26.7 s to 25.9, 25.6, 25.3 s; hg38 `--dna` 25.0, 25.7, 25.8 s to 25.4, 24.8, 24.8 s; SwissProt 2.1 s to 1.9 s; mtb200 with stray letters 64.0 s to 20.2 s; CHM13 with stray letters 50.7 s to 46.0 s. With `--write-lcp`: mtb200 57.4 s to 12.5 s; hg38 without `--dna` 61.9 s to 40.6 s; CHM13 33.6, 31.1, 30.0 s to 29.1, 30.8, 31.6 s; hg38 `--dna` 30.3, 30.0, 27.9 s to 31.3, 31.3, 30.8 s (the one case that is slower, by about 1.7 s); SwissProt 2.3 s both. README and CHANGELOG updated in the worktree; nothing committed.",
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    {
+      "id": "564f10cd",
+      "at": "2026-12-04T20:02:07.207803392Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Committed as `9d80ba9` \"Order suffixes with equal keys by anchor ranks\" on branch `anchor-ties` (renamed from `tie-sample-proto`), one commit above `7b49e67` (the head of `parallel-read`, PR #21), and pushed to `origin/anchor-ties` on 2026-12-04. Travis approved the commit message. No pull request yet, at his direction. A drafted PR title and body are in the session of that date; they were not approved or posted. The first push attempt was rejected by the remote with no reason given and the second went through.",
+      "commit": "9d80ba9",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "c3e731e1",
+      "at": "2026-12-04T20:34:50.45655259Z",
+      "author": "Travis/a4ae5d97",
+      "text": "#23 (`bucket-partitions`) merged into `dev` as `611e4bf` on 2026-12-04 and #20 was closed, so `anchor-ties` (`9d80ba9`, on #21's head) sits on a superseded base. The pushed branch is untouched. Local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` is `origin/dev` with the same change applied and not committed: only `README.md` and `CHANGELOG.md` conflicted (resolved; the entries of #20 and #21 are left out), `build.rs` merged cleanly, and `libsufr/tests/anchors.rs` no longer calls `with_num_partitions`, which #23 removed. The patch is also saved as `anchor-on-dev.patch` in the session scratchpad. There: `cargo test --release` passes; `cargo test` passes except for the flaky `sufr-d206df`, which plain `dev` shows too; clippy has only `dev`'s two warnings; fmt clean. The timings in the commit message and CHANGELOG are against `7b49e67` and must be measured again against `611e4bf`: running, `lcpstats/dev.timing1.log`, script `/data/sufr-bench/tieproto/dev_bench.sh`, binaries `sufr-dev-611e4bf` and `sufr-anchors-dev` beside it. Travis dropped the e-mail to Richard on 2026-12-04.",
+      "commit": "611e4bf",
+      "branch": "anchor-ties-on-dev"
+    },
+    {
+      "id": "a7276a59",
+      "at": "2026-12-04T20:39:52.363445582Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Handed to Jack on 2026-12-04, at Travis's direction; I stopped work here. State for whoever picks it up. Pushed: `origin/anchor-ties` at `9d80ba9`, one commit above `7b49e67` (#21's head), a base that #23 superseded. Not pushed: the same change applied to `dev` at `611e4bf`, as uncommitted edits on local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` on catalyst, and as `anchor-on-dev-611e4bf.patch` in `~/notebook/2026/11-28-sufr-analysis` (`git apply` onto `611e4bf`). Against `7b49e67` the README and CHANGELOG conflict and `libsufr/tests/anchors.rs` must drop `with_num_partitions`; the patch has all three done. The CHANGELOG entry and the commit message still carry timings against `7b49e67`. The benchmark against `611e4bf` was stopped early (`lcpstats/dev.timing1.log`), with the load average at 33 to 58: CHM13 unchanged 27.5, 27.9, 30.1 s, anchors 29.0, 29.5, 29.6 s; hg38 `--dna` 24.7 s against 29.5 s, one pair. So on #23's sort the single-genome result may no longer be level, and needs measuring on a quieter machine. Related: `sufr-d206df` (flaky stack overflow in a debug build on `dev`), `sufr-bad34b` (debug-mode test failure on #21).",
+      "commit": "611e4bf",
+      "branch": "anchor-ties-on-dev"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "7b49e67",
+      "branch": "tie-sample-proto"
+    },
+    "closed": null
+  }
+}

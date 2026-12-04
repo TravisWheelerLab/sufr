@@ -1,0 +1,30 @@
+{
+  "id": "sufr-a52779",
+  "title": "Do threads writing one file take turns on APFS?",
+  "body": "Unknown. If they do not, append's single writer thread could be slower on a Mac than writing from the workers. `write-queue/wq.c` in the notebook folder would measure it once its `fallocate` mode is removed.",
+  "type": "spike",
+  "status": "open",
+  "priority": 4,
+  "labels": [
+    "append"
+  ],
+  "parent": "sufr-17dda4",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-03T09:42:54.936581344Z",
+  "updated_at": "2026-12-03T09:42:54.936581344Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "8fe6daa",
+      "branch": "append-merge"
+    },
+    "closed": null
+  }
+}

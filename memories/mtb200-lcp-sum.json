@@ -1,0 +1,10 @@
+{
+  "slug": "mtb200-lcp-sum",
+  "text": "mtb200 (/data/sufr-bench/strains/mtb200.fa on catalyst, 200 M. tuberculosis genomes, n = 871,470,371 as sufr builds the text): the LCP array sums to 1.178e13, mean 13,520, max 178,980. Sum of min(lcp, cap): 5.5e10 at 64, 2.2e11 at 256, 8.4e11 at 1,024, 3.0e12 at 4,096. 0.56% of suffixes have an LCP other than their text predecessor's less one. Measured 2026-12-02 with libsais SA and PLCP; program and output in ~/notebook/2026/11-28-sufr-analysis/lcpstats.",
+  "created_at": "2026-12-02T19:23:59.516106898Z",
+  "updated_at": "2026-12-02T19:23:59.516106898Z",
+  "stamp": {
+    "commit": "8fe6daa",
+    "branch": "append-merge"
+  }
+}
