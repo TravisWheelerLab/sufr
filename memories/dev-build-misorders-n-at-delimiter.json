@@ -2,9 +2,9 @@
   "slug": "dev-build-misorders-n-at-delimiter",
   "text": "Builds from before `9433918` misorder suffixes starting at the last N of a run before the sequence delimiter under `--dna --allow-ambiguity` (`-a`): descending position with LCP 1. The N-run shortcut in `find_lcp` caused it. A byte comparison against such a build fails on any input with a run of N ending a record, hg38 among them. `b50991f` removed `-a`. The `n_ends` case in `table()` in `libsufr/tests/oracle.rs` pins the right order over the byte alphabet, which indexes N.",
   "created_at": "2026-11-06T05:36:00.33646676Z",
-  "updated_at": "2026-11-19T22:44:25.364603248Z",
+  "updated_at": "2026-12-05T01:35:11.23443151Z",
   "stamp": {
-    "commit": "52144cf",
+    "commit": "9bff85c",
     "branch": "dev"
   }
 }
