@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-05T20:56:48.589459537Z",
   "defer_until": null,
   "created_at": "2026-12-05T20:35:36.271698809Z",
-  "updated_at": "2026-12-05T20:41:48.589459537Z",
+  "updated_at": "2026-12-05T21:08:58.616972967Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "688cb157",
+      "at": "2026-12-05T21:08:58.616972247Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed.\n\n- `construct` refuses a delimiter below `$` with `BuildError::DelimiterBelowSentinel`, before `normalize` runs.\n- `construct` refuses a delimiter that occurs in a sequence with `BuildError::DelimiterInSequence`. The check reads the counts that `normalize` returns.\n- The CLI refuses a `-D` value outside ASCII with exit status 2.\n- `-D '$'` stays allowed.\n- The fix removes the oracle case of input 3 with `-D N`, because input 3 holds `N` in a sequence.\n\nOpen: `--soft-mask` accepts a replacement byte below `$`, and no code checks it. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "9bff85c",
