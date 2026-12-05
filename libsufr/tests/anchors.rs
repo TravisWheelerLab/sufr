@@ -32,20 +32,14 @@ impl Random {
 struct Flags {
     write_lcp: bool,
     starts: Option<&'static [u8]>,
-    partitions: usize,
 }
 
 fn flag_sets() -> Vec<Flags> {
-    let flags = |write_lcp, starts, partitions| Flags {
-        write_lcp,
-        starts,
-        partitions,
-    };
+    let flags = |write_lcp, starts| Flags { write_lcp, starts };
     vec![
-        flags(true, None, 1024),
-        flags(false, None, 1024),
-        flags(true, Some(b"ACGT"), 16),
-        flags(true, None, 1),
+        flags(true, None),
+        flags(false, None),
+        flags(true, Some(b"ACGT")),
     ]
 }
 
@@ -54,7 +48,6 @@ fn build(fasta: &str, flags: Flags, anchors: bool) -> Result<Vec<u8>> {
     fs::write(input.path(), fasta)?;
     let mut builder = SuffixArrayBuilder::from_sequence_file(input.path(), b'%')?
         .with_write_lcp(flags.write_lcp)
-        .with_num_partitions(flags.partitions)
         .with_anchors(anchors);
     if let Some(starts) = flags.starts {
         builder = builder.with_starts(starts);

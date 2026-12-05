@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code, an amino-acid code or `*`, in either case. Together those
   codes are the ASCII letters and `*`. The sequence delimiter and the
   sentinel are still allowed. A text with other characters, such as
-  digits, spaces, `-` or `.`, now needs `--general-alphabet` or
+  digits, `-` or `.`, now needs `--general-alphabet` or
   `with_general_alphabet(true)`. A header line joined to the end of a
   sequence line is legal FASTA, and its characters are read as
   sequence; the build now refuses it.
@@ -42,16 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge sort replaced a cache entry on nearly every call. hg38 without
   `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
   is unchanged.
-- `sufr create` keeps all threads busy while sorting. The runs of equal
-  keys inside a partition are ordered in parallel, and each thread takes
-  the next partition from a shared counter. With 16 threads, T2T-CHM13
-  builds in 47 s, down from 56 s, and the output is unchanged.
-- `sufr create` reads an uncompressed FASTA file on all threads. It cuts
-  the file into 1 MB chunks, counts the sequence bytes of each record in
-  every chunk, and then copies the chunks into a text allocated at its
-  final size. It reads FASTQ and compressed files on one thread, as
-  before. With 64 threads, it reads T2T-CHM13 in 0.2 s, down from 4.5 s,
-  and builds it in 23 s, down from 27 s. The output is unchanged.
+- `sufr create` sorts each bucket of leading characters separately. In
+  0.8.0, `sufr create` grouped adjacent buckets into 1,024 partitions
+  of about equal size. The output is unchanged.
+- `sufr create` sets the width of a bucket from the length of the
+  text. A text of 32 MiB or less gets buckets of 16 bits, as in 0.8.0.
+  The width grows by one bit each time the length doubles, up to 22
+  bits from 2 GiB. For DNA, a 22-bit bucket is the first 7 characters.
+  Each thread counts into one histogram. In 0.8.0, rayon made a copy of
+  the histogram for each piece of work that it split. The output is
+  unchanged.
+- `sufr create` sorts a bucket of more than 8,192 suffixes with
+  `rayon::join`. Threads that finish their buckets take halves of a
+  large bucket. In 0.8.0, one thread sorted each partition. The
+  output is unchanged.
+- `sufr create` reads its input on all threads and, on Linux, asks for
+  huge pages for the text. Builds of large genomes are significantly
+  faster, and the output is unchanged.
+- `sufr create` drops spaces, tabs and other whitespace inside a
+  sequence. 0.8.0 kept spaces and tabs in the text.
 - `sufr create` orders suffixes that share long prefixes without reading
   all that they share. Before it sorts, it marks about one position in
   128 of the text as an anchor and ranks the suffixes that start at the
@@ -65,6 +74,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   32 s, down from 62 to 72 s, and T2T-CHM13 in 26 s, down from 27 s.
   With `--write-lcp`, hg38 `--dna` builds in 31 s, up from 29 s. Peak
   memory rises by 0.1 to 1.5 GB in these builds. The output is unchanged.
+
+### Removed
+
+- (breaking) Remove `sufr create --num-partitions` (`-n`) and
+  `SuffixArrayBuilder::with_num_partitions`.
+- (breaking) `sufr create` and `SuffixArrayBuilder` no longer read FASTQ
+  or compressed input (gzip, bzip2, xz or zstd). The input must be
+  uncompressed FASTA.
+
+### Fixed
+
+- `sufr create` names a record that has no name by its 1-based number.
+  0.8.0 named it one higher, so an unnamed first record was named `2`.
 
 ## 0.8.0 - 2026-11-25
 

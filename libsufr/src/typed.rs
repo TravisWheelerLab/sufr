@@ -695,7 +695,6 @@ mod tests {
                 // the text has delimiters and is given as one sequence
                 .with_general_alphabet(true)
                 .with_starts(b"ACGT")
-                .with_num_partitions(3)
                 .with_write_lcp(write_lcp);
         if let Some(mask) = seed_mask {
             builder = builder.with_seed_mask(mask.parse()?);

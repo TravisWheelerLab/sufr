@@ -23,9 +23,6 @@ struct Case {
     delimiter: u8,
 
     mask: Option<&'static str>,
-
-    /// `None` for the builder's default.
-    partitions: Option<usize>,
 }
 
 /// The text the build should index: the records joined by the
@@ -99,10 +96,9 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
         starts: start_bytes,
         delimiter,
         mask,
-        partitions,
     } = *case;
     let label = format!(
-        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} partitions={partitions:?} force_64bit={force_64bit}",
+        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} force_64bit={force_64bit}",
         if input.starts_with('>') {
             "inline"
         } else {
@@ -143,9 +139,6 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
     }
     if let Some(mask) = mask {
         builder = builder.with_seed_mask(mask);
-    }
-    if let Some(partitions) = partitions {
-        builder = builder.with_num_partitions(partitions);
     }
     let outfile = NamedTempFile::new()?;
     let outpath = outfile.path().to_string_lossy().to_string();
@@ -198,7 +191,6 @@ fn dna(input: &'static str) -> Case {
         starts: Some(b"ACGT"),
         delimiter: b'%',
         mask: None,
-        partitions: None,
     }
 }
 
@@ -209,7 +201,6 @@ fn bytes(input: &'static str) -> Case {
         starts: None,
         delimiter: b'%',
         mask: None,
-        partitions: None,
     }
 }
 
@@ -266,17 +257,22 @@ fn table() -> Vec<Case> {
             });
         }
     }
-    for partitions in [1, 2, 3] {
-        cases.push(Case {
-            partitions: Some(partitions),
-            ..dna("2")
-        });
-        cases.push(Case {
-            partitions: Some(partitions),
-            mask: Some("101"),
-            ..dna("2")
-        });
-    }
+    // two runs of A, of 12,000 and 9,000, put about 21,000
+    // suffixes in one bucket. the bucket holds more than
+    // PAR_GRAIN_SIZE suffixes. order_runs splits it where
+    // the keys that hold only A end.
+    let a_runs = format!(
+        ">a\n{long}C{short}GT\n",
+        long = "A".repeat(12000),
+        short = "A".repeat(9000)
+    );
+    let a_runs: &'static str = Box::leak(a_runs.into_boxed_str());
+    cases.push(dna(a_runs));
+    cases.push(bytes(a_runs));
+    cases.push(Case {
+        mask: Some("101"),
+        ..dna(a_runs)
+    });
     // two runs of 1200 N with equal remaining lengths, whose LCP is
     // the run plus what follows it
     let n_runs = format!(

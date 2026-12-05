@@ -87,10 +87,6 @@ pub struct CreateArgs {
     #[arg(value_name = "INPUT")]
     pub input: String,
 
-    /// Subproblem count
-    #[arg(short, long, value_name = "NUM_PARTS", default_value = "1024")]
-    pub num_partitions: usize,
-
     /// The extra memory budget (in MiB) during sorting; default: size of the input text
     #[arg(long, value_name = "MIB")]
     pub memory_budget: Option<usize>,
@@ -416,7 +412,6 @@ pub fn create(args: &CreateArgs) -> Result<()> {
         args.sequence_delimiter as u8,
     )?
     .with_soft_mask(soft_mask)
-    .with_num_partitions(args.num_partitions)
     .with_general_alphabet(args.general_alphabet);
     if args.is_dna {
         builder = builder.with_starts(b"ACGT").with_dna(true);
