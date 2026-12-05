@@ -3,7 +3,7 @@
   "title": "A large bucket with varied keys sorts its keys on one thread",
   "body": "Since 7dd83a2, `sort_bucket` in `libsufr/src/build.rs` sorts a bucket's `(key, suffix)` pairs with `sort_unstable_by_key` on the thread that took the bucket. Before it, `par_sort_unstable_by_key` split a large bucket's key sort across threads with `rayon::join`. `order_runs` still splits the runs of equal keys either way.\n\nA text whose buckets are all small, or whose one large bucket has equal keys (a run of `N`), builds as fast either way: hg38, hs1, `uniprot_sprot` and `atb-1000` were within noise (note on sufr-a42f41). A build is much slower when a large bucket has varied keys:\n\n| build | wall | sort phase |\n|---|---|---|\n| 9bff85c, parallel key sort | 4.89 s | 3.30 s |\n| 7dd83a2, key sort on one thread | 10.87 s | 9.09 s |\n\nMedians of 5 runs at 48 threads with `--dna` on one socket, identical output. The input is 1 GB: 50 million copies of `ACGTACG`, each followed by 13 random bases, in records of 1 MiB. At this length a bucket is 6 characters, so the copies fill two buckets of about 50 million suffixes each, `ACGTAC` and `CGTACG`, and several of about 12 million, all with varied keys. This script writes it, given the copy count and an output path:\n\n```python\nimport os, sys\nN, out = int(sys.argv[1]), sys.argv[2]\nPREFIX, TAIL = b\"ACGTACG\", 13\nUNIT = len(PREFIX) + TAIL\nrnd = os.urandom(N * TAIL).translate(bytes(b\"ACGT\"[i % 4] for i in range(256)))\ntext = bytearray(N * UNIT)\nfor j, c in enumerate(PREFIX):\n    text[j::UNIT] = bytes([c]) * N\nfor j in range(TAIL):\n    text[len(PREFIX) + j::UNIT] = rnd[j::TAIL]\nwith open(out, \"wb\") as f:\n    for r, start in enumerate(range(0, len(text), 1 << 20)):\n        f.write(b\">r%d\\n\" % r + text[start:start + (1 << 20)] + b\"\\n\")\n```\n\n## Open\n\n- Whether a real input has a bucket like this. None of the four above does.\n- The fix: `par_sort_unstable_by_key` again for the sort alone, keeping the plain zip and unzip, or a revert of 7dd83a2.",
   "type": "bug",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-05T00:48:04.412954665Z",
-  "updated_at": "2026-12-05T01:03:50.890200537Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-05T01:06:11.405261374Z",
+  "closed_at": "2026-12-05T01:06:11.405261374Z",
+  "close_reason": "dev was reset to 9bff85c, which drops 7dd83a2, so `sort_bucket` again copies and sorts a large bucket in parallel. The input above builds in 4.88 s there. The revert branch noted earlier was deleted unmerged.",
+  "resolution": "done",
   "notes": [
     {
       "id": "f154f5c2",
@@ -32,6 +32,9 @@
       "commit": "7dd83a2",
       "branch": "detached"
     },
-    "closed": null
+    "closed": {
+      "commit": "9bff85c",
+      "branch": "dev"
+    }
   }
 }
