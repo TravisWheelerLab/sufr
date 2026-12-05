@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-05T20:56:48.577543081Z",
   "defer_until": null,
   "created_at": "2026-11-13T20:32:04.033355076Z",
-  "updated_at": "2026-12-05T20:41:48.577543081Z",
+  "updated_at": "2026-12-05T21:08:58.603789705Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -25,6 +25,14 @@
       "text": "Jack chose the fix. Describe the budget as what it does, in these three places:\n\n- `--help`\n- the doc comment of `with_memory_budget`\n- `CHANGELOG.md`\n\nThe budget is the memory for the suffixes and keys gathered in one pass. It sets how many passes the build takes. The code stays as it is. Jack rejected charging the full cost of a suffix in `build` so that the budget bounds peak memory.",
       "commit": "9bff85c",
       "branch": "dev"
+    },
+    {
+      "id": "58508133",
+      "at": "2026-12-05T21:08:58.603788575Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed. The fix changes `--help`, the doc comment of `with_memory_budget`, both READMEs and `CHANGELOG.md`. Each now says that the budget sets the bytes of suffixes and keys gathered in one pass. Each says that the budget does not bound peak memory. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
     }
   ],
   "stamps": {
