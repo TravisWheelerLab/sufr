@@ -3,7 +3,7 @@
   "title": "An unnamed record takes its 0-based number plus 2 as its name",
   "body": "",
   "type": "bug",
-  "status": "open",
+  "status": "closed",
   "priority": 4,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-04T10:11:22.44179352Z",
-  "updated_at": "2026-12-04T10:11:37.806528134Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-05T00:45:11.920765553Z",
+  "closed_at": "2026-12-05T00:45:11.920765553Z",
+  "close_reason": "Fixed in 99a3787: an unnamed record takes its 1-based number, `n + 1`, in `read_sequence_file`.",
+  "resolution": "done",
   "notes": [
     {
       "id": "70306c01",
@@ -32,6 +32,9 @@
       "commit": "1d6cf32",
       "branch": "libsail-reader"
     },
-    "closed": null
+    "closed": {
+      "commit": "7dd83a2",
+      "branch": "detached"
+    }
   }
 }
