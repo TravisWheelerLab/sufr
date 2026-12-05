@@ -2,9 +2,9 @@
   "slug": "benchmark-suite-location",
   "text": "The benchmark suite is the cargo project `benchmarks/` on dev since `cc10d11`. Run `cargo run --release -- [NAME]` from `benchmarks/`, where NAME is a benchmark in `benchmarks/src/bench.rs` or a prefix such as mask. It defaults to 4 threads, 5 runs and 10 MiB fixtures. It builds this tree, or the binaries that `--bin label=PATH` names, and `--compare-to` adds one binary.\n\nIt stops before the timed runs if two binaries write different output. Time a change that moves the bytes by hand.",
   "created_at": "2026-11-03T22:47:05.419363109Z",
-  "updated_at": "2026-12-04T09:09:19.374062949Z",
+  "updated_at": "2026-12-05T01:35:11.036133647Z",
   "stamp": {
-    "commit": "af03f8f",
-    "branch": "bucket-steps"
+    "commit": "9bff85c",
+    "branch": "dev"
   }
 }
