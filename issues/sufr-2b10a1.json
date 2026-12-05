@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-05T00:48:04.412954665Z",
-  "updated_at": "2026-12-05T00:48:04.412954665Z",
+  "updated_at": "2026-12-05T01:03:50.890200537Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "f154f5c2",
+      "at": "2026-12-05T01:03:50.890198796Z",
+      "author": "Jeb Rosen/2916a51a",
+      "text": "e5c5d16 on the local branch `revert-key-sort` reverts 7dd83a2, which restores the parallel copies and key sort of 9bff85c. A redo that kept the copies on one thread and only the sort parallel built the input above in 6.05 s, against 4.88 s for 9bff85c and 10.78 s for 7dd83a2, so the copies alone cost about 1.2 s. On hg38 and hs1 all three were within noise. This issue closes when the revert merges.",
+      "commit": "e5c5d16",
+      "branch": "revert-key-sort"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "7dd83a2",
