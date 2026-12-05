@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T22:11:09.852773154Z",
-  "updated_at": "2026-12-03T22:11:09.852773154Z",
+  "updated_at": "2026-12-05T01:35:39.795397529Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "2b6f90ec",
+      "at": "2026-12-05T01:35:39.795396405Z",
+      "author": "Jeb Rosen/8e4bb24a",
+      "text": "`9bff85c` on `dev` gathers every partition into one `GatherBuffer` instead of fresh vectors for each bucket. The comment above it in `SuffixArrayBuilder::build` says the fresh vectors cost about 20 s more kernel time on hs1 at 48 threads, to map new pages. The test under Ruled out raised glibc's thresholds and still saw 1.5M page faults, so it may not have removed that cost. Measure the spread again on `9bff85c` before testing dirty-page throttling.",
+      "commit": "9bff85c",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
