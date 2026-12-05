@@ -2,9 +2,9 @@
   "slug": "hs1-lcp-at-21-char-key",
   "text": "In hs1.fa built with `--dna` (3-bit characters, 21 per 64-bit key), 74.85% of adjacent suffixes in sorted order have LCP 20 or less, so the key orders them. The other 784 M (25%) are ties with a long tail: mean LCP 2,519, 2.7% at 1,000 or more, 8.4 M at 65,536 or more. Measured at f154a6b from a `--write-lcp` build; the LCP array starts at `lcp_pos` in the layout in `libsufr/src/format.rs`.",
   "created_at": "2026-12-02T23:27:28.153836847Z",
-  "updated_at": "2026-12-02T23:27:28.153836847Z",
+  "updated_at": "2026-12-05T01:35:11.176454391Z",
   "stamp": {
-    "commit": "f154a6b",
+    "commit": "9bff85c",
     "branch": "dev"
   }
 }
