@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T20:39:52.402441504Z",
+  "updated_at": "2026-12-05T01:35:39.753793101Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -161,6 +161,14 @@
       "text": "Handed to Jack on 2026-12-04, at Travis's direction; I stopped work here. State for whoever picks it up. Pushed: `origin/anchor-ties` at `9d80ba9`, one commit above `7b49e67` (#21's head), a base that #23 superseded. Not pushed: the same change applied to `dev` at `611e4bf`, as uncommitted edits on local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` on catalyst, and as `anchor-on-dev-611e4bf.patch` in `~/notebook/2026/11-28-sufr-analysis` (`git apply` onto `611e4bf`). Against `7b49e67` the README and CHANGELOG conflict and `libsufr/tests/anchors.rs` must drop `with_num_partitions`; the patch has all three done. The CHANGELOG entry and the commit message still carry timings against `7b49e67`. The benchmark against `611e4bf` was stopped early (`lcpstats/dev.timing1.log`), with the load average at 33 to 58: CHM13 unchanged 27.5, 27.9, 30.1 s, anchors 29.0, 29.5, 29.6 s; hg38 `--dna` 24.7 s against 29.5 s, one pair. So on #23's sort the single-genome result may no longer be level, and needs measuring on a quieter machine. Related: `sufr-d206df` (flaky stack overflow in a debug build on `dev`), `sufr-bad34b` (debug-mode test failure on #21).",
       "commit": "611e4bf",
       "branch": "anchor-ties-on-dev"
+    },
+    {
+      "id": "269fefe6",
+      "at": "2026-12-05T01:35:39.753787445Z",
+      "author": "Jeb Rosen/8e4bb24a",
+      "text": "`dev` has moved two commits past `611e4bf`, the base of the `anchor-ties-on-dev` patch: `99a3787` reads the input through `libsail` on every thread, and `9bff85c` gathers every partition into one reused `GatherBuffer`. Both rewrite parts of `libsufr/src/build.rs`, so the patch needs another rebase, onto `9bff85c`. Nobody has tried that yet. `611e4bf` also renamed the units in `build.rs`: what the notes above call a turn is now a partition, and their partition is now a bucket.",
+      "commit": "9bff85c",
+      "branch": "dev"
     }
   ],
   "stamps": {
