@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-13T20:32:04.033355076Z",
-  "updated_at": "2026-12-05T20:39:25.053470108Z",
+  "updated_at": "2026-12-05T20:39:25.068848658Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "243171a1",
+      "at": "2026-12-05T20:39:25.068847938Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Jack chose the fix. Describe the budget as what it does, in these three places:\n\n- `--help`\n- the doc comment of `with_memory_budget`\n- `CHANGELOG.md`\n\nThe budget is the memory for the suffixes and keys gathered in one pass. It sets how many passes the build takes. The code stays as it is. Jack rejected charging the full cost of a suffix in `build` so that the budget bounds peak memory.",
+      "commit": "9bff85c",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f085e43",
