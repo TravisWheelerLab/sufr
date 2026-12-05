@@ -3,7 +3,7 @@
   "title": "Small texts build slower with 22-bit buckets",
   "body": "The branches `target-partitions` and `bucket-partitions` build with 22-bit buckets, up from 16, and keep one histogram of `num_buckets` counters per thread in the count pass. A DNA text then has 2,097,152 buckets and a protein text 1,048,576. The histograms cost about the same on any text, so they dominate small builds.\n\nOn the benchmark suite (`benchmarks/`, 10 MiB fixtures, 4 threads, median of 5), both branches are slower than dev at `f154a6b`:\n\n| row | dev | target-size partitions | bucket partitions |\n|---|---|---|---|\n| normal | 0.12 s | 0.14 s | 0.14 s |\n| long-n | 0.21 s | 0.23 s | 0.24 s |\n| long-repeats | 0.34 s | 0.44 s | 0.35 s |\n| protein | 0.11 s | 0.14 s | 0.22 s |\n| mask-protein | 0.16 s | 0.18 s | 0.26 s |\n\nPeak memory rises from 52 to 85 MiB on dev to 72 to 146 MiB. On hg38 and hs1 the same branches build 1.4x to 2.1x faster than dev, so the cost matters only for small texts. With bucket partitions, a protein text also becomes about a million tiny partitions.\n\n## Proposal\n\nChoose the bucket width from the text's length, near 16 bits for small texts and up to 22 for genomes. Measure the suite and hg38 and hs1 at 16 and 48 threads before choosing the rule.\n\n## Open\n\n- Nobody has profiled the 10 MiB builds, so the histograms are the likely cause, not a confirmed one.",
   "type": "bug",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T19:12:18.822084982Z",
-  "updated_at": "2026-12-04T09:09:23.907234775Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-05T00:46:06.073683285Z",
+  "closed_at": "2026-12-05T00:46:06.073683285Z",
+  "close_reason": "On the 10 MiB suite at 4 threads, median of 9, dev 7dd83a2 builds every row 2 to 12% faster than dev f154a6b from before bucket partitions, at the same or lower peak memory. The 16-bit bucket width for texts of 32 MiB or less landed in 611e4bf (PR #23).",
+  "resolution": "done",
   "notes": [
     {
       "id": "7fafa59f",
@@ -33,6 +33,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "7dd83a2",
+      "branch": "detached"
+    }
   }
 }
