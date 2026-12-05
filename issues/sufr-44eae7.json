@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-04T20:39:52.402441504Z",
+  "updated_at": "2026-12-05T19:42:37.484697805Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -161,6 +161,14 @@
       "text": "Handed to Jack on 2026-12-04, at Travis's direction; I stopped work here. State for whoever picks it up. Pushed: `origin/anchor-ties` at `9d80ba9`, one commit above `7b49e67` (#21's head), a base that #23 superseded. Not pushed: the same change applied to `dev` at `611e4bf`, as uncommitted edits on local branch `anchor-ties-on-dev` in `~/git/sufr-tie-proto` on catalyst, and as `anchor-on-dev-611e4bf.patch` in `~/notebook/2026/11-28-sufr-analysis` (`git apply` onto `611e4bf`). Against `7b49e67` the README and CHANGELOG conflict and `libsufr/tests/anchors.rs` must drop `with_num_partitions`; the patch has all three done. The CHANGELOG entry and the commit message still carry timings against `7b49e67`. The benchmark against `611e4bf` was stopped early (`lcpstats/dev.timing1.log`), with the load average at 33 to 58: CHM13 unchanged 27.5, 27.9, 30.1 s, anchors 29.0, 29.5, 29.6 s; hg38 `--dna` 24.7 s against 29.5 s, one pair. So on #23's sort the single-genome result may no longer be level, and needs measuring on a quieter machine. Related: `sufr-d206df` (flaky stack overflow in a debug build on `dev`), `sufr-bad34b` (debug-mode test failure on #21).",
       "commit": "611e4bf",
       "branch": "anchor-ties-on-dev"
+    },
+    {
+      "id": "376550cb",
+      "at": "2026-12-05T19:42:37.484696255Z",
+      "author": "Jack Roddy/dace2507",
+      "text": "Merged `dev` at `9bff85c` into `anchor-ties` as `5736af8`. Jack pushed it on 2026-12-05, so no history was rewritten. The tree of the merge equals `9d80ba9` applied on `dev`:\n\n- `build.rs` keeps the sort of #23 and the libsail reader from `dev`, plus the anchor code.\n- The merge drops the code of `615ad9d` and `7b49e67`, and removes `fasta.rs`, because #23 and the libsail reader replace them.\n- `libsufr/tests/anchors.rs` no longer calls `with_num_partitions`.\n\n`cargo test --workspace --all-features` passes with 4 test threads. The CHANGELOG entry and the message of `9d80ba9` still give timings against `7b49e67`. The review of `anchors.rs` is `sufr-ec1ef9`.",
+      "commit": "5736af8",
+      "branch": "anchor-ties"
     }
   ],
   "stamps": {
