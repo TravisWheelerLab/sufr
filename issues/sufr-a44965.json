@@ -1,7 +1,7 @@
 {
   "id": "sufr-a44965",
   "title": "A failed create leaves its output truncated and without a header",
-  "body": "`SuffixArrayBuilder::build_to_file` in `libsufr/src/build.rs` writes a `.sufr` file. It calls the private function `build`, which works in this order:\n\n1. It counts the buckets and builds the keys.\n2. It opens the output with `File::create`, which truncates any file at that path.\n3. It writes the text. Then it writes each bucket's suffix array and LCP as `sort_bucket` finishes it.\n4. It writes the header last.\n\nIf the build returns an error or panics after step 2, the file at the output path has no header, and `sufr` cannot open it. Any file that was at that path before the build is lost. No code removes the partial file. Neither the builder nor the CLI writes to a temporary name.\n\n## Proposal\n\nWrite to a temporary name in the directory of the output. Rename the file to the output path after the header is written.\n\n## Cost\n\nWhile the build runs, the old file and the new one both take disk space.\n\n## Open\n\n- Did `dev` before `f085e43` truncate the output in the same way? Nobody has checked.",
+  "body": "`SuffixArrayBuilder::build_to_file` in `libsufr/src/build.rs` writes a `.sufr` file. It calls the private function `build`, which works in this order:\n\n1. It counts the buckets and builds the keys.\n2. It opens the output with `File::create`, which truncates any file at that path.\n3. It writes the text. Then it writes each bucket's suffix array and LCP as `sort_bucket` finishes it.\n4. It writes the header last.\n\nIf the build returns an error or panics after step 2, the file at the output path has no header, and `sufr` cannot open it. The truncation in step 2 destroys any file that was at that path before the build. No code removes the partial file. Neither the builder nor the CLI writes to a temporary name.\n\n## Proposal\n\nWrite to a temporary name in the directory of the output. Rename the file to the output path after `build` writes the header.\n\n## Cost\n\nWhile the build runs, the old file and the new one both take disk space.\n\n## Open\n\n- Did `dev` before `f085e43` truncate the output in the same way? Nobody has checked.",
   "type": "bug",
   "status": "open",
   "priority": 3,
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-13T20:31:56.825240611Z",
-  "updated_at": "2026-12-05T20:35:56.258385037Z",
+  "updated_at": "2026-12-05T20:36:01.707548011Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
