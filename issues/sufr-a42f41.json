@@ -3,7 +3,7 @@
   "title": "Rebuild bucket partitions on dev as one commit per idea",
   "body": "The branch `bucket-partitions` (`114b18f`, one commit on dev `f154a6b`) builds hg38 and hs1 about 1.8x to 2.1x faster than dev at 48 threads, with output identical to dev's. Jack chose this design on sufr-a59f39. Its single commit mixes several ideas, and much of its code needs to be written again. This issue rebuilds it on dev as one commit per idea, each benchmarked on its own and signed off by Jack before the next.\n\n## Order\n\nJack set this order. Each item is one commit, holding its code, comments, tests and docs.\n\n1. Buckets as partitions: each nonempty bucket is a partition. `cut_partitions` in the first attempt is written in a strange way and needs a plain rewrite. The removal of `sufr create --num-partitions` and `with_num_partitions` goes with it.\n2. A wider bucket key (22 bits, up from 16) together with one histogram per thread in a `ThreadLocal`, in place of rayon's `fold`. The counters can take the suffix array's integer type `W`, which cannot overflow, since no count can exceed the text's length.\n3. Threads inside a large partition: a parallel key sort, then a split of the runs of equal keys across threads with `rayon::join` at changes of key. In the first attempt the nested `par_iter` calls are confusing, and the code around `order_runs` and `order_each_run` has duplicated branches and conditions.\n\nLater, and only after close scrutiny: huge-page advice for the text and buffers, and the gather arena (sufr-9340e8).\n\n## Benchmark per step\n\nEach step runs hg38 and hs1 three times at 48 threads on one socket, with peak RSS, and compares its output bytes with dev's. A run should take a few minutes in all. Dev's medians on the same setup were 31.3 s for hg38 and 37.1 s for hs1, at 11.3 and 11.0 GB.\n\n## Found while starting\n\n- The 22-bit key alone, with dev's `fold` histograms and 1,024 partitions, was level with dev at 48 threads (hg38 32.3 s, hs1 36.2 s, medians of three) and used up to 1 GB more peak memory. On 10 MiB inputs at 4 threads it was 6 to 31% slower, with 100 to 260 MiB more memory. Each `fold` copy is 2M counters, and rayon makes many of them. The width needs the thread-local histograms to pay, which is why item 2 joins them.\n- A `u32` partition table (`partition_of`) is a separate idea. It has never been measured on its own, and it was dropped from this plan.",
   "type": "feature",
-  "status": "open",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-04T09:09:19.385675062Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-05T01:06:20.243015905Z",
+  "closed_at": "2026-12-05T00:45:11.839143137Z",
+  "close_reason": "All three steps landed in 611e4bf (PR #23), and the later items after them: huge-page advice for the text in 99a3787, and the gather arena as `GatherBuffer` in 9bff85c. 7dd83a2 briefly took back the parallel key sort from step 3, and dev was reset to 9bff85c without it, as the last note here records.",
+  "resolution": "done",
   "notes": [
     {
       "id": "634f4b57",
@@ -41,6 +41,15 @@
       "text": "`af03f8f` sets the bucket width from the length of the text, from 16 bits for 32 MiB or less to 22 bits from 2 GiB. It brings the 10 MiB suite back near dev. PR #23 merges `bucket-partitions` at `af03f8f` into `dev`.\n\nEach commit then ran five times on hg38 with `--dna`, interleaved round by round, at 48 threads on one socket:\n\n| commit | median | range | peak RSS |\n|---|---|---|---|\n| `f154a6b` dev | 31.6 s | 30.1 to 32.1 s | 10.8 GB |\n| `686c786` | 31.2 s | 30.9 to 31.7 s | 11.1 GB |\n| `f28fbf8` | 21.6 s | 21.3 to 21.8 s | 7.7 GB |\n| `ee1d7b4` | 18.8 s | 18.4 to 18.9 s | 7.9 GB |\n| `1d5221b` | 18.8 s | 18.5 to 19.2 s | 7.9 GB |\n| `af03f8f` | 18.9 s | 18.7 to 19.0 s | 7.9 GB |\n\nEvery build wrote bytes identical to dev's. The huge-page advice and the gather arena wait until PR #23 merges.",
       "commit": "af03f8f",
       "branch": "bucket-steps"
+    },
+    {
+      "id": "64ed7897",
+      "at": "2026-12-05T00:33:42.988168496Z",
+      "author": "Jeb Rosen/2916a51a",
+      "text": "7dd83a2 sorted each bucket's keys on one thread, which took back the parallel key sort from item 3. On hg38, hs1, `uniprot_sprot` and `atb-1000` at 48 threads it was within noise of the parallel sort, with identical output. A 1 GB input with two buckets of 50 million distinct keys then built in 10.78 s against 4.88 s (sufr-2b10a1), so dev was reset to 9bff85c and the parallel key sort stays. The earlier text of this note is in its history.\n\nThe later items have landed: huge-page advice for the text in 99a3787, and the gather arena as one reused `GatherBuffer` in 9bff85c (sufr-9340e8), with no huge-page advice on the buffer.",
+      "commit": "7dd83a2",
+      "branch": "detached",
+      "edited_at": "2026-12-05T01:06:20.243015278Z"
     }
   ],
   "stamps": {
@@ -48,6 +57,9 @@
       "commit": "f154a6b",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "7dd83a2",
+      "branch": "detached"
+    }
   }
 }

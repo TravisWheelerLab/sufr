@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:30:01.079796546Z",
-  "updated_at": "2026-12-03T22:11:40.260125799Z",
+  "updated_at": "2026-12-05T00:34:22.519570061Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "text": "State on the evening of 2026-12-03. This replaces the proposed design in the summary note of that morning.\n\n- Jack chose bucket partitions on sufr-a59f39: each nonempty bucket is a partition, with threads inside the large ones. The board against dev, PR #20 and target-size partitions is the last note there.\n- The branch `bucket-partitions` (`114b18f`) holds a first, single-commit form of it. sufr-a42f41 rebuilds it on dev as one commit per idea.\n- The local branch `target-partitions` (`6aeb589`) holds the target-size design in one commit. It is not on origin.\n- The gather arena and huge pages wait for close scrutiny on sufr-9340e8.\n- On 10 MiB inputs both single-commit branches were slower than dev (sufr-d033a3).\n- Builds at 48 threads vary by up to 2.5 s in kernel time (sufr-e55240).\n\nThe experiment branch `turn-sort`, its patches, and the scripts and binaries on the benchmark machine are deleted. Notes on this milestone and its children name `SUFR_*` variables, `turn-sort` and patch files to say how a result was measured. None of those exists any more. The descriptions of what was tried and the numbers in the notes are the record.",
       "commit": "f154a6b",
       "branch": "dev"
+    },
+    {
+      "id": "88d49901",
+      "at": "2026-12-05T00:34:22.519567431Z",
+      "author": "Jeb Rosen/2916a51a",
+      "text": "Dropped: handing out buckets from one shared counter in place of `into_par_iter` in the sort loop of `SuffixArrayBuilder::build`. Jeb judged it too confusing to explain for what it gains.\n\nMeasured on dev 9bff85c with `--dna` at 48 threads, 7 interleaved rounds per genome, output identical to dev's. `par_bridge` was timed in a separate run against the same dev binary.\n\n| variant | hs1 wall | hg38 wall | peak RSS |\n|---|---|---|---|\n| dev, `into_par_iter` | 13.49 s | 13.08 s | 8.5 to 8.6 GB |\n| `rayon::broadcast` and one `AtomicUsize` | 13.35 s | 12.96 s | 8.0 to 8.15 GB |\n| `par_bridge` | 14.90 s | 14.38 s | 8.0 to 8.15 GB |\n\nThe counter builds 1 to 1.5% faster and peaks about 0.45 GB lower. The likely reason, not profiled: under `into_par_iter`, a thread waiting inside a large bucket's `rayon::join` can steal a run of other buckets and start them on its own stack, which keeps both buckets' vectors alive and delays the large bucket. `par_bridge` saves the same memory but builds about 10% slower with about 50% more kernel CPU time, probably from the lock around its iterator, which 48 threads take once per bucket. The `broadcast` variant was commit 619e2cb on the local branch `iso5/counter2`, since deleted.",
+      "commit": "7dd83a2",
+      "branch": "detached"
     }
   ],
   "stamps": {
