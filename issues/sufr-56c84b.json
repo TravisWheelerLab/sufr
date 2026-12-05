@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T02:40:10.730591798Z",
-  "updated_at": "2026-11-28T02:40:10.730591798Z",
+  "updated_at": "2026-12-05T01:35:39.836365218Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "4782c360",
+      "at": "2026-12-05T01:35:39.83636398Z",
+      "author": "Jeb Rosen/8e4bb24a",
+      "text": "No commit in this repository has held a `CLAUDE.md`, so the rule has no file to go in yet.",
+      "commit": "9bff85c",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "96bd1cc",
