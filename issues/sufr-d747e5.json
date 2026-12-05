@@ -1,7 +1,7 @@
 {
   "id": "sufr-d747e5",
   "title": "The next turn's scan could overlap the current turn's sort",
-  "body": "`construct` in `libsufr/src/build.rs` runs the turns in sequence: `gather` scans the text for one turn's partitions, then `sort_partitions` sorts them. The scan is memory-bound and the sort compute-bound, and on dna-1024.fa with the default budget the 13 scans are 3.1 s of a 9 s build.\n\n## Proposal\n\nGather turn g+1 while turn g sorts, holding two turns in memory. The scan takes its threads from the sort, so the gain is bounded by how much of the scan the sort's memory stalls can hide; a measurement before a design.",
+  "body": "`SuffixArrayBuilder::build` in `libsufr/src/build.rs` takes the partitions one after another. For each, every thread scans its share of the text to gather the partition's suffixes into the `GatherBuffer`, and then the partition's buckets are sorted. The scan is bound by memory and the sort by compute. At `276640b`, on dna-1024.fa with the default budget, the 13 scans took 3.1 s of a 9 s build.\n\nThe notes below predate `611e4bf`, which renamed the units: a turn there is a partition here.\n\n## Proposal\n\nGather partition g+1 while partition g sorts, holding two partitions in memory. The scan takes its threads from the sort, so it gains only as much as the sort's memory stalls can hide. This needs a measurement before a design.",
   "type": "feature",
   "status": "open",
   "priority": 3,
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T11:27:25.096360801Z",
-  "updated_at": "2026-12-03T14:53:43.545494128Z",
+  "updated_at": "2026-12-05T01:35:30.407249588Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
