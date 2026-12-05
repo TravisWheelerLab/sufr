@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-05T20:56:48.612632344Z",
   "defer_until": null,
   "created_at": "2026-11-13T20:31:56.825240611Z",
-  "updated_at": "2026-12-05T20:41:48.612632344Z",
+  "updated_at": "2026-12-05T21:08:58.643642376Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "9ef6faee",
+      "at": "2026-12-05T21:08:58.643641616Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed. `build` writes to `.<name>.<pid>.tmp` in the directory of the output. It renames the file to the output path after it writes the header. The type `Partial` removes the file on drop, so an error or an unwinding panic leaves no partial file. After the rename, the output has the mode of a new file.\n\n`write_cache` in `libsufr/src/typed.rs` truncates and then writes in the same way. This fix leaves `write_cache` as it is. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f085e43",
