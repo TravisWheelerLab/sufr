@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T11:27:25.078605062Z",
-  "updated_at": "2026-12-03T08:27:21.509500422Z",
+  "updated_at": "2026-12-05T01:35:39.874881517Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "text": "Jack does not expect this to pay much. With target-size partitions at 48 threads, runs of one character set a turn's length only in turn 0 of each genome and in hg38's TTTTTTTA partition, for 0.1 to 0.4 s each (sufr-34593c). Keep it filed, behind the bucket splits.",
       "commit": "f154a6b",
       "branch": "turn-sort"
+    },
+    {
+      "id": "4b19e39b",
+      "at": "2026-12-05T01:35:39.874880258Z",
+      "author": "Jeb Rosen/8e4bb24a",
+      "text": "The anchor change on sufr-44eae7 orders suffixes that open with a run of one character by run length, and suffixes in long runs of equal length by a rank of the run ends, which covers the proposal here. If that change lands, this issue closes with it.",
+      "commit": "9bff85c",
+      "branch": "dev"
     }
   ],
   "stamps": {
