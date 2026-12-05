@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-05T20:56:48.600954252Z",
   "defer_until": null,
   "created_at": "2026-11-13T20:31:27.553016114Z",
-  "updated_at": "2026-12-05T20:41:48.600954252Z",
+  "updated_at": "2026-12-05T21:08:58.630506664Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "text": "sufr-6d7056 closed with 9c89eae, which split `Alphabet` into `SoftMask` and `SuffixArrayBuilder::with_starts` but gave the sentinel and delimiter no fixed ranks. The cap proposed above is still the smaller fix, and this issue no longer waits on sufr-6d7056.",
       "commit": "9c89eae",
       "branch": "worktree-split-alphabet"
+    },
+    {
+      "id": "467e5559",
+      "at": "2026-12-05T21:08:58.630505894Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed. The new method `KeyScheme::key_chars` gives the number of key characters of a suffix that fall inside the text. The new function `key_lcp` caps `shared_chars` at that number for the later of the two suffixes. Both calls in `order_runs` use `key_lcp`.\n\nThe unmasked case is real. With `-D '$'`, a text with an empty record or with a byte below `$` stored LCPs one too high. Two new cases in `table()` in `libsufr/tests/oracle.rs` fail without the fix.\n\nThe benchmark suite ran at 4 threads and took the median of 5 runs. The normal row was 5% slower, at a median of 0.13 s. Every other row was within 2% of `dev` at `9bff85c`. Nobody checked the `subsample` question under Open. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
     }
   ],
   "stamps": {
