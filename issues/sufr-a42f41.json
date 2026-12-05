@@ -13,9 +13,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-05T00:45:11.839143137Z",
+  "updated_at": "2026-12-05T01:06:11.312428949Z",
   "closed_at": "2026-12-05T00:45:11.839143137Z",
-  "close_reason": "All three steps landed in 611e4bf (PR #23), and the later items after them: huge-page advice for the text in 99a3787, and the gather arena as `GatherBuffer` in 9bff85c. 7dd83a2 took back the parallel key sort from step 3, as the last note here records.",
+  "close_reason": "All three steps landed in 611e4bf (PR #23), and the later items after them: huge-page advice for the text in 99a3787, and the gather arena as `GatherBuffer` in 9bff85c. 7dd83a2 briefly took back the parallel key sort from step 3, and dev was reset to 9bff85c without it, as the last note here records.",
   "resolution": "done",
   "notes": [
     {
