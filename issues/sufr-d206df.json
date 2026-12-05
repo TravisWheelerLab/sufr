@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-05T20:56:48.624315835Z",
   "defer_until": null,
   "created_at": "2026-12-04T20:34:37.613147964Z",
-  "updated_at": "2026-12-05T20:41:48.624315835Z",
+  "updated_at": "2026-12-05T21:08:58.657220513Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "f57a9f25",
+      "at": "2026-12-05T21:08:58.657219803Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Diagnosed and fixed on the local branch `dev-bug-fixes`, staged and not committed. The stack overflowed in `rare_warning`, not in `merge_sort`. Its `par_iter().position_first` had no minimum length, so rayon split the text into single bytes. Stolen jobs nested 51 to 57 levels deep on a waiting worker.\n\n- Reproduction: a debug build with a 256 KiB worker stack and `-t 64` on 4 cores failed in 5 of 5 runs. gdb took the backtraces.\n- Fix: `.with_min_len(PAR_GRAIN_SIZE)` before `position_first`. After it, 0 of 20 runs failed.\n- Nobody reproduced the crash at the 2 MiB default stack. The link to the failures on 192 threads rests on the small-stack reproduction.\n- The test now runs with `RUST_MIN_STACK=262144` and `-t 64`.\n- The rare-character warning is not released yet, so the fix has no CHANGELOG entry.\n\nThe fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "611e4bf",
