@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T22:11:01.343331956Z",
-  "updated_at": "2026-12-05T01:06:11.312428949Z",
+  "updated_at": "2026-12-05T01:06:20.243015905Z",
   "closed_at": "2026-12-05T00:45:11.839143137Z",
   "close_reason": "All three steps landed in 611e4bf (PR #23), and the later items after them: huge-page advice for the text in 99a3787, and the gather arena as `GatherBuffer` in 9bff85c. 7dd83a2 briefly took back the parallel key sort from step 3, and dev was reset to 9bff85c without it, as the last note here records.",
   "resolution": "done",
@@ -46,9 +46,10 @@
       "id": "64ed7897",
       "at": "2026-12-05T00:33:42.988168496Z",
       "author": "Jeb Rosen/2916a51a",
-      "text": "7dd83a2 on dev sorts each bucket's keys on one thread, which takes back the parallel key sort from item 3. On dev 9bff85c at 48 threads, the single-thread key sort was within noise of the parallel one on hg38, hs1, `uniprot_sprot` and `atb-1000`, with identical output. `order_runs` still splits a large bucket's runs of equal keys with `rayon::join`.\n\nThe later items have landed: huge-page advice for the text in 99a3787, and the gather arena as one reused `GatherBuffer` in 9bff85c (sufr-9340e8), with no huge-page advice on the buffer.",
+      "text": "7dd83a2 sorted each bucket's keys on one thread, which took back the parallel key sort from item 3. On hg38, hs1, `uniprot_sprot` and `atb-1000` at 48 threads it was within noise of the parallel sort, with identical output. A 1 GB input with two buckets of 50 million distinct keys then built in 10.78 s against 4.88 s (sufr-2b10a1), so dev was reset to 9bff85c and the parallel key sort stays. The earlier text of this note is in its history.\n\nThe later items have landed: huge-page advice for the text in 99a3787, and the gather arena as one reused `GatherBuffer` in 9bff85c (sufr-9340e8), with no huge-page advice on the buffer.",
       "commit": "7dd83a2",
-      "branch": "detached"
+      "branch": "detached",
+      "edited_at": "2026-12-05T01:06:20.243015278Z"
     }
   ],
   "stamps": {
