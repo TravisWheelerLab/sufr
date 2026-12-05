@@ -3,7 +3,7 @@
   "title": "`fasta::tests::test_random` on #21 panics with an integer overflow in a debug build",
   "body": "PR #21 (`parallel-read`) added a FASTA reader in `libsufr/src/fasta.rs`. Its test `test_random` builds 40 random FASTA files and checks that the reader accepts at least 30 of them. For each file, the test seeds a xorshift generator with `seed * 0x9e37_79b9_7f4a_7c15`, where `seed` runs from 1 to 40.\n\nThe product overflows `u64` for every seed from 2 to 40. Rust checks for integer overflow in a debug build, so the test panics at `libsufr/src/fasta.rs:600` with \"attempt to multiply with overflow\". A release build wraps the product, and the test passes. CI runs the tests in a debug build, so CI would fail on #21. The reader itself has no such multiply.\n\n`dev` does not have this bug. #21 closed without a merge on 2026-12-04, and `99a3787` replaced its reader with libsail. `fasta.rs` exists only on `origin/parallel-read`. On `dev` at `9bff85c`, `cargo test --workspace` passes in a debug build. libsail 0.5.0 builds its random test input in `soup` in `src/lines.rs` with shifts and XOR only, and its `SplitMix64` from `feisty` uses `wrapping_add` and `wrapping_mul`.\n\n## Proposal\n\nIf #21 reopens, change the multiply to `wrapping_mul`.",
   "type": "bug",
-  "status": "open",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
@@ -13,16 +13,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-04T14:32:16.748013165Z",
-  "updated_at": "2026-12-05T20:31:12.746177181Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-05T20:31:12.758088836Z",
+  "closed_at": "2026-12-05T20:31:12.758088836Z",
+  "close_reason": "Does not affect `dev`. The body says why.",
+  "resolution": "dropped",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     },
-    "closed": null
+    "closed": {
+      "commit": "9bff85c",
+      "branch": "dev"
+    }
   }
 }
