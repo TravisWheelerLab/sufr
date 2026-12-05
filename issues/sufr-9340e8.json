@@ -13,9 +13,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T14:53:31.031675927Z",
-  "updated_at": "2026-12-05T00:33:42.855736666Z",
+  "updated_at": "2026-12-05T00:37:51.881704049Z",
   "closed_at": "2026-12-05T00:33:42.855736666Z",
-  "close_reason": "dev reuses one gather buffer across partitions since 9bff85c, through `GatherBuffer` and `BucketSlots` in `libsufr/src/build.rs`: the `arena-api` design under new names. Huge-page advice for the text landed in 99a3787. The gather buffer gets no huge-page advice, because on hs1 at 48 threads it saved about 0.1 s of 13.5 s.",
+  "close_reason": "dev reuses one gather buffer across partitions since 9bff85c, through `GatherBuffer` and `BucketSlots` in `libsufr/src/build.rs`: the `arena-api` design (d3341e2) under new names. The `arena-api` branch and worktree are deleted. Huge-page advice for the text landed in 99a3787. The gather buffer gets no huge-page advice, because on hs1 at 48 threads it saved about 0.1 s of 13.5 s.",
   "resolution": "done",
   "notes": [
     {
