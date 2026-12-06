@@ -70,10 +70,10 @@ Arguments:
   <INPUT>  Input file
 
 Options:
-  -n, --num-partitions <NUM_PARTS>  Subproblem count [default: 1024]
       --memory-budget <MIB>         Memory (in MiB) for the suffixes and keys gathered in one pass over the text, not a cap on peak memory (default: size of the input text)
   -o, --output <OUTPUT>             Output file
-  -d, --dna                         Input is DNA: same as --starts ACGT
+  -d, --dna                         Input is DNA: same as --starts ACGT, and any character that is not a nucleotide code is an error
+      --general-alphabet            Allow any character in the input: by default, one that is not a nucleotide or amino-acid code is an error
       --starts <CHARS>              Index only suffixes starting with one of these characters
   -i, --ignore-softmask             Ignore suffixes in soft-mask/lowercase regions: same as --soft-mask N
       --soft-mask <MODE>            Lowercase characters: fold (to uppercase), preserve, or one character to write over each [default: fold]
@@ -93,7 +93,7 @@ The resulting binary-encoded output file will contain:
 * a fully sorted suffix array (SA)
 * with `--write-lcp`, an array of the LCP (longest common prefix) for the SA
 
-The input file is a required positional argument and should be a FASTA/Q-formatted file with one or more sequences, e.g.:
+The input file is a required positional argument and should be an uncompressed FASTA file with one or more sequences, e.g.:
 
 ```
 $ cat data/inputs/2.fa
@@ -107,35 +107,38 @@ To briefly describe our algorithm, we read the input sequences into a vector of 
 With `--soft-mask preserve` we keep lowercase letters as they are, and with `--soft-mask N` we write _N_ over each of them.
 We separate multiple sequences with a delimiter (`%` by default) and append the sentinel `$` to the end of the text.
 With `--starts ACGT`, we skip suffixes that begin with any character other than _A_, _C_, _G_, _T_ or the sentinel.
-`--dna` is short for `--starts ACGT`.
+`--dna` is short for `--starts ACGT`, and it also checks the input: the build fails if a sequence holds a character that is not a nucleotide code (_A_, _C_, _G_, _T_, _U_, _N_ or an IUPAC ambiguity code, in either case).
+Without `--dna`, the build fails if a sequence holds a character that is not a nucleotide code, an amino-acid code or `*`. Together those are the letters and `*`.
+A header line joined to the end of a sequence line is legal FASTA, and its characters are read as sequence; either check refuses it.
+Pass `--general-alphabet` to index a text that is meant to hold other characters.
 `-i|--ignore-softmask` is short for `--soft-mask N` and requires `--dna`, so we also skip suffixes that start in soft-masked regions.
 
 Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow. A key typically holds 21 characters of DNA.
 With `--seed-mask`, the key holds only the mask's care positions.
-In a first pass, we count the suffixes in each bucket of leading characters and group adjacent buckets into at most `--num-partitions` partitions of roughly equal size.
-We sort each partition by its keys and merge sort only the runs of suffixes whose keys are equal.
+In a first pass, we count the suffixes in each bucket of leading characters.
+We sort each bucket by its keys and merge sort only the runs of suffixes whose keys are equal.
+When a bucket holds more than 8,192 suffixes, threads that are free share the work of sorting it.
 `--memory-budget` sets how many bytes of suffixes and keys we gather in one pass over the text.
 If they need more, we take one pass per budget.
 The sort takes more memory than that, so the budget does not bound peak memory.
-We write each sorted partition straight to its place in the output file.
+We write each sorted bucket straight to its place in the output file.
 
 The `sufr` CLI writes an output file containing the original sequence data, the sorted suffix array, and other metadata used to generate it, plus the LCP array when given `--write-lcp`.
 For instance, with the _1.fa_ file, the default output file will be _1.sufr_.
 We pass `--write-lcp` here so that the `list` example below can show LCP values:
 
 ```
-$ sufr create -t 8 --log info --write-lcp data/inputs/1.fa -n 2 --dna
-[2026-11-13T19:57:44Z INFO  sufr] Using 8 threads
-[2026-11-13T19:57:44Z INFO  libsufr::build] Read input of len 11 in 52.341µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Normalized the text in 316ns
-[2026-11-13T19:57:44Z INFO  libsufr::build] 6 distinct bytes at 3 bits: 21-character keys, 5-character buckets
-[2026-11-13T19:57:44Z INFO  libsufr::build] Counted 9 suffixes into 32768 buckets and 2 partitions in 289.694µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Gathered 5 suffixes of partitions 0..1 in 25.669µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Sorted partitions 0..1 in 3.069µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Gathered 4 suffixes of partitions 1..2 in 102.769µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Sorted partitions 1..2 in 1.529µs
-[2026-11-13T19:57:44Z INFO  libsufr::build] Wrote suffix array to '1.sufr' in 175.287µs
-[2026-11-13T19:57:44Z INFO  sufr] Wrote 196 bytes to '1.sufr' in 782.813µs
+$ sufr create -t 4 --log info --write-lcp data/inputs/1.fa --dna
+[2026-12-04T08:31:33Z INFO  sufr] Using 4 threads
+[2026-12-04T08:31:33Z INFO  libsufr::build] Read input of len 11 in 33.94µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Normalized the text in 3.09µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] 6 distinct bytes at 3 bits: 21-character keys, 5-character buckets
+[2026-12-04T08:31:33Z INFO  libsufr::build] Counted 9 suffixes in 9 of 32768 buckets in 109.98µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Gathered 1 suffixes from 1 buckets in 12.44µs
+[2026-12-04T08:31:33Z INFO  libsufr::build] Sorted 1 buckets in 3.141µs
+...
+[2026-12-04T08:31:33Z INFO  libsufr::build] Wrote suffix array to '1.sufr' in 947.701µs
+[2026-12-04T08:31:33Z INFO  sufr] Wrote 196 bytes to '1.sufr' in 1.229042ms
 ```
 
 ### Summarize a sufr file

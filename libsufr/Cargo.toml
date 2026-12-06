@@ -1,6 +1,6 @@
 [package]
 name = "libsufr"
-version = "0.8.0"
+version = "0.9.0"
 rust-version = "1.88"
 edition = "2021"
 description = "Parallel Construction of Suffix Arrays in Rust"

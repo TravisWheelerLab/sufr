@@ -5,7 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.9.0 - 2026-12-05
+
+sufr `0.9.0` builds large genomes faster and checks its input more
+strictly. The sections below list every change. These are the main
+ones:
+
+- `sufr create` reads its input on all threads and sorts each bucket of
+  leading characters separately. Threads share the work of a large
+  bucket.
+- The build refuses a character outside the alphabet it expects, and a
+  sequence delimiter that breaks its documented rules. **A text that
+  0.8.0 accepted may now need `--general-alphabet`.**
+- `sufr create` no longer reads FASTQ or compressed input, and it no
+  longer has `--num-partitions`.
+- `--write-lcp` no longer stores some LCPs one too high.
+
+0.9.0 writes the same _.sufr_ format as 0.8.0, so it opens the files
+that 0.8.0 wrote.
 
 ### Added
 
