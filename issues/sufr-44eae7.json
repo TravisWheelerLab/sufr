@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-06T04:19:25.659731486Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-06T05:30:58.639881315Z",
+  "updated_at": "2026-12-06T14:48:36.442269761Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -183,6 +183,14 @@
       "at": "2026-12-06T05:30:58.639875638Z",
       "author": "Travis/a4ae5d97",
       "text": "Anchors against 0.9.0 (`b3edac8`), 32 threads, fresh outputs, load 16 to 45, every output identical (`lcpstats/v090.timing1.log`): mtb2000 944.5 s to 125.2 s; ecoli1500 584.9 s to 110.6 s; mtb200 57.4, 55.6, 52.6 s to 9.3, 9.2, 9.0 s; ecoli200 32.2, 31.8 s to 11.2, 11.1 s; hg38 without `--dna` 68.7, 58.9, 64.5 s to 25.6, 26.4, 25.1 s; CHM13 22.5, 21.5, 21.9 s to 20.7, 20.8, 20.7 s; hg38 `--dna` 21.2, 21.0, 20.5 s to 20.7, 21.1, 20.8 s; SwissProt 1.6 s both; mtb200 with stray letters 56.4 s to 11.7 s; CHM13 with stray letters 37.7 s to 35.8 s. With `--write-lcp`: mtb200 58.8, 53.7 s to 10.8, 10.7 s; hg38 without `--dna` 66.1, 62.3 s to 29.4, 33.5 s; CHM13 26.9, 24.4, 26.3 s to 25.7, 27.0, 26.9 s; hg38 `--dna` 23.9, 24.2, 23.5 s to 25.4, 25.6, 26.5 s. Peak memory up 0.1 to 3.0 GB. Dead end: reading 64 bytes past the anchor before the LCP lookup made every LCP build slower (hg38 `--dna` 25.9 s to 26.7 s, CHM13 25.7 s to 27.2 s, mtb200 11.5 s to 12.5 s; `v090.timing2.probe.log`); reverted. The CHANGELOG entry now carries the 0.9.0 numbers. The merge of main is still uncommitted, waiting for Travis to approve its message.",
+      "commit": "5736af8",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "515b7af2",
+      "at": "2026-12-06T14:48:36.442262295Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Handoff files for this work were written on 2026-12-06 in `~/notebook/2026/11-28-sufr-analysis` on catalyst: `HANDOFF.md`, `NOTES-anchors.md`, `NOTES-anchors.for_agent.md`, `TRAPS.md` (17 entries added) and `TODO.md`. The merge of 0.9.0 into `anchor-ties` is still open and uncommitted in `~/git/sufr-tie-proto`, with its message waiting for Travis's approval.",
       "commit": "5736af8",
       "branch": "anchor-ties"
     }
