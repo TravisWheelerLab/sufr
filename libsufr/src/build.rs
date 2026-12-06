@@ -10,13 +10,14 @@ use rayon::prelude::*;
 use std::{
     cell::RefCell,
     cmp::{max, Ordering},
-    fs::File,
+    ffi::OsString,
+    fs::{self, File},
     io,
     marker::PhantomData,
     mem,
     ops::Range,
-    path::Path,
-    ptr, slice,
+    path::{Path, PathBuf},
+    process, ptr, slice,
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
     time::Instant,
 };
@@ -381,7 +382,8 @@ impl SuffixArrayBuilder {
         header.set_positions(self.write_lcp);
 
         let now = Instant::now();
-        let file = File::create(path).map_err(output_error)?;
+        let partial = Partial::new(path);
+        let file = File::create(&partial.path).map_err(output_error)?;
         write_all_at(&file, text, header.text_pos as u64).map_err(output_error)?;
 
         // ---
@@ -516,12 +518,41 @@ impl SuffixArrayBuilder {
         }
 
         header.write(&file).map_err(output_error)?;
+        partial.rename_to(path).map_err(output_error)?;
         info!(
             "Wrote suffix array to '{}' in {:?}",
             path.display(),
             now.elapsed()
         );
         Ok(())
+    }
+}
+
+/// The file in the output's directory that a build writes, then renames to
+/// the output path. Dropping it removes the file unless `rename_to` moved it.
+struct Partial {
+    path: PathBuf,
+}
+
+impl Partial {
+    fn new(output: &Path) -> Self {
+        let mut name = OsString::from(".");
+        name.push(output.file_name().unwrap_or_default());
+        name.push(format!(".{}.tmp", process::id()));
+        Partial {
+            path: output.with_file_name(name),
+        }
+    }
+
+    fn rename_to(&self, output: &Path) -> io::Result<()> {
+        fs::rename(&self.path, output)
+    }
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        // after a rename the file is gone and this fails
+        let _ = fs::remove_file(&self.path);
     }
 }
 

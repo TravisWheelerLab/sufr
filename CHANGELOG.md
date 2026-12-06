@@ -80,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `sufr create` and `SuffixArrayBuilder::build_to_file` write to a
+  hidden file in the directory of the output and rename it to the output
+  path when the build finishes. A build that fails no longer truncates
+  the file that was at the output path. It also removes its partial
+  file.
 - `sufr create --help`, the READMEs and the documentation of
   `SuffixArrayBuilder::with_memory_budget` no longer describe the memory
   budget as a cap on memory. The budget sets the bytes of suffixes and
