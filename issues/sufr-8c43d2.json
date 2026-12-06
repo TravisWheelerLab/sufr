@@ -1,0 +1,28 @@
+{
+  "id": "sufr-8c43d2",
+  "title": "A failed write of the subsample cache makes every later search with `-m` on that file fail",
+  "body": "`subsample_with_cache` in `libsufr/src/typed.rs` keeps the subsample for a search with a max query length in `~/.sufr/locate-<m>-<basename>`. When the cache file is missing, `write_cache` opens it with `File::create`. It then writes the length, the suffixes and the ranks. If the process stops partway, the cache file is short.\n\nA later search with the same `-m` finds the file. The file is newer than the `.sufr` file, so `subsample_with_cache` keeps it and calls `read_cache`. `read_exact` fails on the short file, and the search returns an error. Every later search fails the same way until someone deletes the cache file or rebuilds the `.sufr` file.\n\n`0ecf44a` fixed the same pattern for the `.sufr` output.\n\n## Proposal\n\n`write_cache` writes to a temporary file in `~/.sufr/`, and renames it to the cache path after the last write.\n\n## Open\n\n- `sufr-22b9c3` asks whether sufr should write this cache at all.",
+  "type": "bug",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-06T03:08:55.589289365Z",
+  "updated_at": "2026-12-06T03:08:55.589289365Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    },
+    "closed": null
+  }
+}
