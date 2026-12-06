@@ -1,0 +1,28 @@
+{
+  "id": "sufr-538d7a",
+  "title": "`--soft-mask` accepts a replacement byte that sorts below `$`",
+  "body": "`parse_soft_mask` in `sufr/src/lib.rs` accepts any ASCII byte as the replacement for soft-masked characters. `normalize` in `libsufr/src/build.rs` writes that byte into the text in place of each lowercase character. Since `55c2e97`, `construct` refuses a sequence delimiter that sorts below `$`. Nothing checks the replacement byte, so `--soft-mask '#'` puts a byte below `$` into the text.\n\nA lowercase delimiter under such a replacement also passes the check of `55c2e97`. The check reads the delimiter as given, before `normalize` replaces it. The text then holds a delimiter below `$`, which the doc comment of `SuffixArrayBuilder::from_sequence_file` forbids.\n\n`1b4faeb` caps the LCPs that a byte below `$` made one too high. Nobody has checked a build with such a replacement byte since then.\n\n## Open\n\n- Should `construct` refuse a replacement byte below `$`, as it refuses such a delimiter?",
+  "type": "bug",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-06T03:08:55.576361345Z",
+  "updated_at": "2026-12-06T03:08:55.576361345Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    },
+    "closed": null
+  }
+}
