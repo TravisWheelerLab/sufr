@@ -3,20 +3,20 @@
   "title": "The help text, the doc comment and the CHANGELOG describe `--memory-budget` as a cap on memory",
   "body": "`sufr create --memory-budget` sets, in MiB, the budget of `SuffixArrayBuilder::with_memory_budget` in `libsufr/src/build.rs`. The default budget is the length of the text in bytes.\n\nThe budget sets the size of a partition:\n\n- The private function `build` charges `size_of::<W>() + 8` bytes for each suffix and its key. That is 12 bytes for a `u32` build and 16 bytes for a `u64` build.\n- The function `partitions` cuts the buckets into partitions of at most the budget divided by that charge. A bucket with more suffixes than that becomes a whole partition.\n- `build` gathers the suffixes and keys of one partition in each pass over the text. A smaller budget therefore means more partitions and more passes.\n\nThe budget does not bound peak memory. `sort_bucket` allocates memory beyond the gathered suffixes and keys while it sorts a bucket.\n\nThree texts describe the budget in words that read as a cap on memory:\n\n- `--help` says \"The extra memory budget (in MiB) during sorting\".\n- The doc comment of `with_memory_budget` says \"Set the most bytes of suffixes to hold in memory while sorting\".\n- The 0.8.0 entry in `CHANGELOG.md` says `with_memory_budget` and `--memory-budget` \"cap the memory for suffixes while sorting\".",
   "type": "bug",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": "sufr-dd9802",
   "blocked_by": [],
   "related": [],
   "assignee": "Jack Roddy/fd403224",
-  "lease_expires": "2026-12-05T20:56:48.577543081Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-13T20:32:04.033355076Z",
-  "updated_at": "2026-12-05T21:08:58.603789705Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-06T03:03:11.123108982Z",
+  "closed_at": "2026-12-06T03:03:11.123108982Z",
+  "close_reason": "Landed in `0523d89` on the local branch `dev-bug-fixes`. Jack signed off on the fix.",
+  "resolution": "done",
   "notes": [
     {
       "id": "243171a1",
@@ -40,6 +40,9 @@
       "commit": "f085e43",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    }
   }
 }
