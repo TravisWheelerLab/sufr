@@ -28,7 +28,8 @@ impl LcpCache {
     /// Index at which to probe an LCP cache, if given.
     /// Must be a multiple of the (unrolled) loop size below.
     pub const PROBE_AT: usize = 1024;
-    /// Minimum LCP that should be cached. Must be >= PROBE_AT.
+    /// Fewest bytes a call must compare for its LCP to be cached.
+    /// Must be >= PROBE_AT.
     pub const MIN_CACHEABLE: usize = 1024;
 
     const CACHE_BITS: usize = 16;
@@ -99,15 +100,17 @@ pub fn suffix_lcp(
     let from2 = start2 + skip;
     let end1 = min(from1 + len, text_len);
     let end2 = min(from2 + len, text_len);
-    let lcp = lcp(
+    let (lcp, walked) = lcp_walked(
         &text[from1..end1],
         &text[from2..end2],
         cache.as_deref().map(|c| (c, from1, from2)),
     );
 
-    // a capped LCP is not the true LCP of the two
+    // an LCP that is long only by its skip is not cached: the merge
+    // calls with a long skip, and would overwrite a useful entry on
+    // nearly every call. A capped LCP is not the true LCP of the two
     // suffixes, and the cache holds only true LCPs
-    if skip + lcp >= LcpCache::MIN_CACHEABLE && lcp < len {
+    if walked >= LcpCache::MIN_CACHEABLE && lcp < len {
         if let Some(c) = cache {
             c.set(start1, start2, skip + lcp);
         }
@@ -142,6 +145,16 @@ pub fn mask_offset(lcp: usize, mask: &SeedMask) -> usize {
 /// The LCP of `a` and `b`, using AVX2 or NEON when the CPU has it. `cache` holds
 /// the cache and the text positions where `a` and `b` start.
 pub fn lcp(a: &[u8], b: &[u8], cache: Option<(&LcpCache, usize, usize)>) -> usize {
+    lcp_walked(a, b, cache).0
+}
+
+/// The LCP of `a` and `b` as `lcp` gives it, and how many of its bytes
+/// were compared here: all of them, or those before a cache hit.
+fn lcp_walked(
+    a: &[u8],
+    b: &[u8],
+    cache: Option<(&LcpCache, usize, usize)>,
+) -> (usize, usize) {
     #[cfg(target_arch = "x86_64")]
     {
         if is_x86_feature_detected!("avx2") {
@@ -156,7 +169,8 @@ pub fn lcp(a: &[u8], b: &[u8], cache: Option<(&LcpCache, usize, usize)>) -> usiz
             return unsafe { lcp_neon(a, b, cache) };
         }
     }
-    lcp_scalar(a, b)
+    let lcp = lcp_scalar(a, b);
+    (lcp, lcp)
 }
 
 /// The LCP of `a` and `b`, comparing 32 bytes at a time.
@@ -170,7 +184,7 @@ unsafe fn lcp_avx2(
     a: &[u8],
     b: &[u8],
     cache: Option<(&LcpCache, usize, usize)>,
-) -> usize {
+) -> (usize, usize) {
     use std::arch::x86_64::*;
     let n = a.len().min(b.len());
     let mut i = 0;
@@ -188,19 +202,21 @@ unsafe fn lcp_avx2(
             let eq = _mm256_cmpeq_epi8(va, vb);
             let mask = _mm256_movemask_epi8(eq) as u32;
             if mask != 0xFFFF_FFFF {
-                return off + (!mask).trailing_zeros() as usize;
+                let lcp = off + (!mask).trailing_zeros() as usize;
+                return (lcp, lcp);
             }
         }
         i += UNROLL * 32;
         if i % LcpCache::PROBE_AT == 0 {
             if let Some((lcp_cache, ia, ib)) = cache {
                 if let Some(lcp) = lcp_cache.get(ia + i, ib + i) {
-                    return (i + lcp).min(n);
+                    return ((i + lcp).min(n), i);
                 }
             }
         }
     }
-    i + lcp_scalar(&a[i..n], &b[i..n])
+    let lcp = i + lcp_scalar(&a[i..n], &b[i..n]);
+    (lcp, lcp)
 }
 
 /// The LCP of `a` and `b`, comparing 16 bytes at a time.
@@ -214,7 +230,7 @@ unsafe fn lcp_neon(
     a: &[u8],
     b: &[u8],
     cache: Option<(&LcpCache, usize, usize)>,
-) -> usize {
+) -> (usize, usize) {
     use std::arch::aarch64::*;
     let n = a.len().min(b.len());
     let mut i = 0;
@@ -236,22 +252,25 @@ unsafe fn lcp_neon(
             let hi = vgetq_lane_u64::<1>(eq64);
 
             if lo != u64::MAX {
-                return off + (!lo).trailing_zeros() as usize / 8;
+                let lcp = off + (!lo).trailing_zeros() as usize / 8;
+                return (lcp, lcp);
             }
             if hi != u64::MAX {
-                return off + 8 + (!hi).trailing_zeros() as usize / 8;
+                let lcp = off + 8 + (!hi).trailing_zeros() as usize / 8;
+                return (lcp, lcp);
             }
         }
         i += UNROLL * 16;
         if i % LcpCache::PROBE_AT == 0 {
             if let Some((lcp_cache, ia, ib)) = cache {
                 if let Some(lcp) = lcp_cache.get(ia + i, ib + i) {
-                    return (i + lcp).min(n);
+                    return ((i + lcp).min(n), i);
                 }
             }
         }
     }
-    i + lcp_scalar(&a[i..n], &b[i..n])
+    let lcp = i + lcp_scalar(&a[i..n], &b[i..n]);
+    (lcp, lcp)
 }
 
 /// The LCP of `a` and `b`, comparing a byte at a time.
@@ -370,6 +389,100 @@ mod tests {
         assert_eq!(suffix_lcp(text, 0, 6, 0, text.len(), None), 4);
         assert_eq!(suffix_lcp(text, 0, 6, 0, 2, None), 2);
         assert_eq!(suffix_lcp(text, 0, 6, 2, 1, None), 3);
+    }
+
+    // a text in which the suffixes at 0 and DIST have an LCP of TRUE_LCP
+    const DIST: usize = 4 * LcpCache::PROBE_AT;
+    const TRUE_LCP: usize = 3000;
+
+    fn repeat_text() -> Vec<u8> {
+        let mut text = vec![b'A'; 4 * DIST];
+        text[DIST + TRUE_LCP] = b'C';
+        assert_eq!(lcp_scalar(&text, &text[DIST..]), TRUE_LCP);
+        text
+    }
+
+    #[test]
+    fn suffix_lcp_does_not_cache_a_short_comparison_after_a_long_skip() {
+        let text = repeat_text();
+        let len = text.len();
+
+        // the LCP is over MIN_CACHEABLE, but all except the
+        // last 1, 10 or 1,023 bytes of it come from the skip
+        for compared in [1, 10, LcpCache::MIN_CACHEABLE - 1] {
+            let mut cache = LcpCache::default();
+            let skip = TRUE_LCP - compared;
+            assert_eq!(
+                suffix_lcp(&text, 0, DIST, skip, len, Some(&mut cache)),
+                TRUE_LCP,
+                "compared {compared}"
+            );
+            assert_eq!(cache.get(0, DIST), None, "compared {compared}");
+        }
+    }
+
+    #[test]
+    fn suffix_lcp_caches_a_long_comparison() {
+        let text = repeat_text();
+        let len = text.len();
+
+        for compared in [LcpCache::MIN_CACHEABLE, 2000, TRUE_LCP] {
+            let mut cache = LcpCache::default();
+            let skip = TRUE_LCP - compared;
+            assert_eq!(
+                suffix_lcp(&text, 0, DIST, skip, len, Some(&mut cache)),
+                TRUE_LCP,
+                "compared {compared}"
+            );
+            assert_eq!(cache.get(0, DIST), Some(TRUE_LCP), "compared {compared}");
+        }
+
+        // a capped LCP is not cached, however long
+        let mut cache = LcpCache::default();
+        assert_eq!(suffix_lcp(&text, 0, DIST, 0, 2000, Some(&mut cache)), 2000);
+        assert_eq!(cache.get(0, DIST), None);
+
+        // and without a cache there is nothing to store to
+        assert_eq!(suffix_lcp(&text, 0, DIST, 0, len, None), TRUE_LCP);
+    }
+
+    #[test]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    fn suffix_lcp_caches_after_a_cache_hit() {
+        let text = repeat_text();
+        let len = text.len();
+        let entry = 2 * LcpCache::PROBE_AT;
+
+        // an entry that starts at the second probe: the call compares
+        // the bytes before it, and the entry it stores starts earlier
+        let mut cache = LcpCache::default();
+        cache.set(entry, DIST + entry, TRUE_LCP - entry);
+        assert_eq!(cache.get(0, DIST), None);
+        assert_eq!(
+            suffix_lcp(&text, 0, DIST, 0, len, Some(&mut cache)),
+            TRUE_LCP
+        );
+        assert_eq!(cache.get(0, DIST), Some(TRUE_LCP));
+
+        // the same from a skip, where the hit comes at the first probe
+        let mut cache = LcpCache::default();
+        let skip = entry - LcpCache::PROBE_AT;
+        cache.set(entry, DIST + entry, TRUE_LCP - entry);
+        assert_eq!(
+            suffix_lcp(&text, 0, DIST, skip, len, Some(&mut cache)),
+            TRUE_LCP
+        );
+        assert_eq!(cache.get(0, DIST), Some(TRUE_LCP));
+
+        // a "lie" in the cache, to confirm that the stored
+        // LCP is the one the hit gave
+        let mut cache = LcpCache::default();
+        cache.set(entry, DIST + entry, 5);
+        assert_eq!(
+            suffix_lcp(&text, 0, DIST, 0, len, Some(&mut cache)),
+            entry + 5
+        );
+        assert_eq!(cache.get(0, DIST), Some(entry + 5));
     }
 
     #[test]

@@ -87,11 +87,7 @@ pub struct CreateArgs {
     #[arg(value_name = "INPUT")]
     pub input: String,
 
-    /// Subproblem count
-    #[arg(short, long, value_name = "NUM_PARTS", default_value = "1024")]
-    pub num_partitions: usize,
-
-    /// The extra memory budget (in MiB) during sorting; default: size of the input text
+    /// Memory (in MiB) for the suffixes and keys gathered in one pass over the text, not a cap on peak memory (default: size of the input text)
     #[arg(long, value_name = "MIB")]
     pub memory_budget: Option<usize>,
 
@@ -99,9 +95,13 @@ pub struct CreateArgs {
     #[arg(short, long, value_name = "OUTPUT")]
     pub output: Option<String>,
 
-    /// Input is DNA: same as --starts ACGT
+    /// Input is DNA: same as --starts ACGT, and any character that is not a nucleotide code is an error
     #[arg(short('d'), long("dna"), conflicts_with = "starts")]
     pub is_dna: bool,
+
+    /// Allow any character in the input: by default, one that is not a nucleotide or amino-acid code is an error
+    #[arg(long, conflicts_with = "is_dna")]
+    pub general_alphabet: bool,
 
     /// Index only suffixes starting with one of these characters
     #[arg(long, value_name = "CHARS")]
@@ -116,8 +116,8 @@ pub struct CreateArgs {
     pub soft_mask: Option<SoftMask>,
 
     /// Character to separate sequences, not in any sequence and not below $
-    #[arg(short('D'), long, default_value = "%", value_name = "DELIM")]
-    pub sequence_delimiter: char,
+    #[arg(short('D'), long, default_value = "%", value_name = "DELIM", value_parser = parse_delimiter)]
+    pub sequence_delimiter: u8,
 
     /// Spaced seeds mask
     #[arg(short, long, value_name = "MASK")]
@@ -407,14 +407,12 @@ pub fn create(args: &CreateArgs) -> Result<()> {
         None if args.ignore_softmask => SoftMask::Replace(b'N'),
         None => SoftMask::Fold,
     };
-    let mut builder = SuffixArrayBuilder::from_sequence_file(
-        &args.input,
-        args.sequence_delimiter as u8,
-    )?
-    .with_soft_mask(soft_mask)
-    .with_num_partitions(args.num_partitions);
+    let mut builder =
+        SuffixArrayBuilder::from_sequence_file(&args.input, args.sequence_delimiter)?
+            .with_soft_mask(soft_mask)
+            .with_general_alphabet(args.general_alphabet);
     if args.is_dna {
-        builder = builder.with_starts(b"ACGT");
+        builder = builder.with_starts(b"ACGT").with_dna(true);
     } else if let Some(starts) = &args.starts {
         builder = builder.with_starts(starts.as_bytes());
     }
@@ -646,6 +644,14 @@ fn parse_soft_mask(mode: &str) -> Result<SoftMask> {
             &[b] if b.is_ascii() => Ok(SoftMask::Replace(b)),
             _ => bail!("expected fold, preserve, or one ASCII character"),
         },
+    }
+}
+
+// --------------------------------------------------
+fn parse_delimiter(delimiter: &str) -> Result<u8> {
+    match delimiter.as_bytes() {
+        &[b] if b.is_ascii() => Ok(b),
+        _ => bail!("expected one ASCII character"),
     }
 }
 

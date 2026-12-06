@@ -1044,30 +1044,6 @@ fn create_bytes_match_fixtures() -> Result<()> {
 
 // --------------------------------------------------
 #[test]
-fn create_num_partitions_same_bytes() -> Result<()> {
-    let mut outputs = vec![];
-    for parts in ["3", "1024"] {
-        let outfile = NamedTempFile::new()?;
-        let outpath = outfile.path().to_string_lossy().to_string();
-        run_stdout(&[
-            "create",
-            "--dna",
-            "--write-lcp",
-            "-n",
-            parts,
-            "-o",
-            &outpath,
-            SEQ1,
-        ])?;
-        outputs.push(fs::read(&outpath)?);
-    }
-    assert!(outputs[0] == outputs[1]);
-    assert!(outputs[0] == fs::read(SUFR1)?);
-    Ok(())
-}
-
-// --------------------------------------------------
-#[test]
 fn create_default_output_name() -> Result<()> {
     let dir = TempDir::new()?;
     let input = fs::canonicalize(SEQ1)?;
@@ -1334,5 +1310,169 @@ fn output_closed_early_is_not_an_error() -> Result<()> {
     let output = child.wait_with_output()?;
     assert!(output.status.success(), "exit {:?}", output.status);
     assert_eq!(String::from_utf8(output.stderr)?, "");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_refuses_a_header_joined_to_a_sequence_line() -> Result<()> {
+    let dir = TempDir::new()?;
+    let input = dir.path().join("joined.fa");
+    fs::write(
+        &input,
+        ">r1\nACGT\nacgt\n>r2\nGGATC>r3.c_1 len=8\nACGTACGT\n",
+    )?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+    let create = |args: &[&str]| -> Result<std::process::Output> {
+        Ok(Command::cargo_bin(PRG)?
+            .args(["create", "-o", &outpath, &input])
+            .args(args)
+            .output()?)
+    };
+
+    for args in [vec![], vec!["--starts", "ACGT"]] {
+        let output = create(&args)?;
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8(output.stderr)?,
+            "Error: the input has characters that are not nucleotide or \
+             amino-acid codes: '.' (1), '1' (1), '3' (1), '8' (1), \
+             '=' (1), '>' (1), '_' (1); the first is at position 6 of record \
+             'r2'; check the sequence file, or pass --general-alphabet if the \
+             text is meant to hold them\n"
+        );
+    }
+
+    let output = create(&["--dna"])?;
+    assert!(!output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stderr)?,
+        "Error: the input was given as DNA and has characters that are not \
+         nucleotide codes: '.' (1), '1' (1), '3' (1), '8' (1), \
+         '=' (1), '>' (1), '_' (1), 'e' (1), 'l' (1); the first is at \
+         position 6 of record 'r2'; check the sequence file, or build \
+         without --dna\n"
+    );
+    assert!(fs::metadata(&outpath).is_err(), "nothing written");
+
+    // the file is legal FASTA, and the general alphabet takes it
+    for args in [vec![], vec!["--starts", "ACGT"]] {
+        let output = create(&[&["--general-alphabet"], args.as_slice()].concat())?;
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stderr)?, "");
+    }
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_dna_conflicts_with_general_alphabet() -> Result<()> {
+    let outfile = NamedTempFile::new()?;
+    let outpath = outfile.path().to_string_lossy().to_string();
+    let output = Command::cargo_bin(PRG)?
+        .args([
+            "create",
+            "--dna",
+            "--general-alphabet",
+            "-o",
+            &outpath,
+            SEQ1,
+        ])
+        .output()?;
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("cannot be used with"), "{stderr}");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_warns_of_rare_characters() -> Result<()> {
+    // a warning needs a text of a million characters or more
+    let dir = TempDir::new()?;
+    let input = dir.path().join("rare.fa");
+    let line = "ACGGTNACTTGCAGCA".repeat(5);
+    let mut fasta = format!(">r1\n{}", format!("{line}\n").repeat(10_000));
+    fasta += &format!(">r2\n{line}GGATC>r3 len=8\n{line}\n");
+    fasta += &format!(">r4\n{}", format!("{line}\n").repeat(5_000));
+    fs::write(&input, fasta)?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+
+    // `-t 64` and `RUST_MIN_STACK` test for a stack
+    // overflow. a debug build overflowed a 2 MiB worker
+    // stack on this input at 192 threads. when the rare
+    // search split the text into single bytes, 64
+    // threads and a 256 KiB stack on 4 cores overflowed
+    // in 12 of 13 debug runs.
+    let output = Command::cargo_bin(PRG)?
+        .env("RUST_MIN_STACK", "262144")
+        .args([
+            "create",
+            "--general-alphabet",
+            "-t",
+            "64",
+            "-o",
+            &outpath,
+            &input,
+        ])
+        .output()?;
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr)?;
+    let expected = "the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: '3' (1), '8' (1), '=' (1), '>' (1), 'E' (1), 'L' (1), 'R' (1); the first is at position 86 of record 'r2'. Each is fewer than 1 in 1000000 of the text; check the sequence file.\n";
+    assert!(stderr.contains("WARN"), "{stderr}");
+    assert!(stderr.ends_with(expected), "{stderr}");
+    assert_eq!(String::from_utf8(output.stdout)?, "");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_refuses_a_bad_delimiter() -> Result<()> {
+    let dir = TempDir::new()?;
+    let input = dir.path().join("two.fa");
+    fs::write(&input, ">a\nACGTA\n>b\nCACGT\n")?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+    let create = |args: &[&str]| -> Result<(i32, String)> {
+        let output = Command::cargo_bin(PRG)?
+            .args(["create", "-o", &outpath, &input])
+            .args(args)
+            .output()?;
+        let code = output.status.code().expect("an exit code");
+        Ok((code, String::from_utf8(output.stderr)?))
+    };
+
+    for alphabet in [None, Some("--dna"), Some("--general-alphabet")] {
+        let flags = |delimiter| [&["-D", delimiter], alphabet.as_slice()].concat();
+        assert_eq!(
+            create(&flags("#"))?,
+            (
+                1,
+                "Error: the sequence delimiter '#' sorts below the sentinel \
+                 '$'; choose a delimiter that sorts above it\n"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            create(&flags("A"))?,
+            (
+                1,
+                "Error: the sequence delimiter 'A' occurs 3 times in the \
+                 sequences; choose a delimiter that no sequence holds\n"
+                    .to_string()
+            )
+        );
+    }
+    assert!(fs::metadata(&outpath).is_err(), "nothing written");
+
+    let (code, stderr) = create(&["-D", "é"])?;
+    assert_eq!(code, 2);
+    assert!(
+        stderr.contains("invalid value 'é'")
+            && stderr.contains("expected one ASCII character"),
+        "{stderr}"
+    );
     Ok(())
 }

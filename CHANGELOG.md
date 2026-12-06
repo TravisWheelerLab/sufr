@@ -5,6 +5,118 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.9.0 - 2026-12-05
+
+sufr `0.9.0` builds large genomes faster and checks its input more
+strictly. The sections below list every change. These are the main
+ones:
+
+- `sufr create` reads its input on all threads and sorts each bucket of
+  leading characters separately. Threads share the work of a large
+  bucket.
+- The build refuses a character outside the alphabet it expects, and a
+  sequence delimiter that breaks its documented rules. **A text that
+  0.8.0 accepted may now need `--general-alphabet`.**
+- `sufr create` no longer reads FASTQ or compressed input, and it no
+  longer has `--num-partitions`.
+- `--write-lcp` no longer stores some LCPs one too high.
+
+0.9.0 writes the same _.sufr_ format as 0.8.0, so it opens the files
+that 0.8.0 wrote.
+
+### Added
+
+- Add `SuffixArrayBuilder::with_general_alphabet` and
+  `sufr create --general-alphabet`, which allow any byte in the text.
+- Add `SuffixArrayBuilder::with_dna`, which `sufr create --dna` sets.
+  The build of a DNA text fails when a sequence holds a character that
+  is not a nucleotide code: `ACGTUN` or an IUPAC ambiguity code, in
+  either case. `--starts ACGT` does not make this check, and `--dna`
+  conflicts with `--general-alphabet`.
+- Add `BuildError::Alphabet` for both checks. It lists each refused
+  character with its count and names the first record that holds one.
+- Warn when rare characters, each fewer than 1 in 1,000,000 of the
+  text, add to the bits per character and so shorten the sort key. The
+  warning lists them with their counts and names the first record that
+  holds one.
+
+### Changed
+
+- (breaking) `sufr create` and `SuffixArrayBuilder` fail before any
+  sorting when a sequence holds a character that is not a nucleotide
+  code, an amino-acid code or `*`, in either case. Together those
+  codes are the ASCII letters and `*`. The sequence delimiter and the
+  sentinel are still allowed. A text with other characters, such as
+  digits, `-` or `.`, now needs `--general-alphabet` or
+  `with_general_alphabet(true)`. A header line joined to the end of a
+  sequence line is legal FASTA, and its characters are read as
+  sequence; the build now refuses it.
+- (breaking) `sufr create` and `SuffixArrayBuilder` refuse a sequence
+  delimiter that sorts below the sentinel `$` or occurs in a sequence.
+  The documentation stated both rules. Version 0.8.0 checked neither.
+  The build returns `BuildError::DelimiterBelowSentinel` or
+  `BuildError::DelimiterInSequence`. The check counts a lowercase
+  delimiter after the soft mask rewrites it. `sufr create -D` refuses a
+  character outside ASCII. Version 0.8.0 used the low byte of its code
+  point.
+- `sufr` prints warnings to stderr when `--log` is not given. It used
+  to log nothing without `--log`.
+- `sufr create` caches an LCP only when the call that found it compared
+  at least 1,024 bytes itself. In 0.8.0, a call that compared a few bytes
+  after a long skip also cached its LCP, and inside long runs of `N` the
+  merge sort replaced a cache entry on nearly every call. hg38 without
+  `--dna` builds in 109 s on 16 threads, down from 128 s, and the output
+  is unchanged.
+- `sufr create` sorts each bucket of leading characters separately. In
+  0.8.0, `sufr create` grouped adjacent buckets into 1,024 partitions
+  of about equal size. The output is unchanged.
+- `sufr create` sets the width of a bucket from the length of the
+  text. A text of 32 MiB or less gets buckets of 16 bits, as in 0.8.0.
+  The width grows by one bit each time the length doubles, up to 22
+  bits from 2 GiB. For DNA, a 22-bit bucket is the first 7 characters.
+  Each thread counts into one histogram. In 0.8.0, rayon made a copy of
+  the histogram for each piece of work that it split. The output is
+  unchanged.
+- `sufr create` sorts a bucket of more than 8,192 suffixes with
+  `rayon::join`. Threads that finish their buckets take halves of a
+  large bucket. In 0.8.0, one thread sorted each partition. The
+  output is unchanged.
+- `sufr create` reads its input on all threads and, on Linux, asks for
+  huge pages for the text. Builds of large genomes are significantly
+  faster, and the output is unchanged.
+- `sufr create` drops spaces, tabs and other whitespace inside a
+  sequence. 0.8.0 kept spaces and tabs in the text.
+
+### Removed
+
+- (breaking) Remove `sufr create --num-partitions` (`-n`) and
+  `SuffixArrayBuilder::with_num_partitions`.
+- (breaking) `sufr create` and `SuffixArrayBuilder` no longer read FASTQ
+  or compressed input (gzip, bzip2, xz or zstd). The input must be
+  uncompressed FASTA.
+
+### Fixed
+
+- `sufr create` and `SuffixArrayBuilder::build_to_file` write to a
+  hidden file in the directory of the output and rename it to the output
+  path when the build finishes. A build that fails no longer truncates
+  the file that was at the output path. It also removes its partial
+  file.
+- `sufr create --help`, the READMEs and the documentation of
+  `SuffixArrayBuilder::with_memory_budget` no longer describe the memory
+  budget as a cap on memory. The budget sets the bytes of suffixes and
+  keys that the build gathers in one pass over the text. The sort takes
+  more memory than the budget.
+- `sufr create` names a record that has no name by its 1-based number.
+  0.8.0 named it one higher, so an unnamed first record was named `2`.
+- `sufr create --write-lcp` and `SuffixArrayBuilder::with_write_lcp` no
+  longer store some LCP values one too high. We found wrong values in
+  two kinds of build:
+  - a build with a seed mask, of a text with a byte that sorts below the
+    sentinel `$`, such as `!` under `--general-alphabet`
+  - a build with `$` as the sequence delimiter, of a text with an empty
+    record or with a byte below `$`
+
 ## 0.8.0 - 2026-11-25
 
 sufr `0.8.0` includes a comprehensive overhaul of both the construction

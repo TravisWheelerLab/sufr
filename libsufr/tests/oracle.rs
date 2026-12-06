@@ -24,8 +24,7 @@ struct Case {
 
     mask: Option<&'static str>,
 
-    /// `None` for the builder's default.
-    partitions: Option<usize>,
+    general_alphabet: bool,
 }
 
 /// The text the build should index: the records joined by the
@@ -99,10 +98,11 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
         starts: start_bytes,
         delimiter,
         mask,
-        partitions,
+        general_alphabet,
     } = *case;
     let label = format!(
-        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} partitions={partitions:?} force_64bit={force_64bit}",
+        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} \
+         general_alphabet={general_alphabet} force_64bit={force_64bit}",
         if input.starts_with('>') {
             "inline"
         } else {
@@ -137,15 +137,13 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
     let mut builder = SuffixArrayBuilder::from_sequence_file(&path, delimiter)?
         .with_soft_mask(soft_mask)
         .with_force_64bit(force_64bit)
+        .with_general_alphabet(general_alphabet)
         .with_write_lcp(true);
     if let Some(start_bytes) = start_bytes {
         builder = builder.with_starts(start_bytes);
     }
     if let Some(mask) = mask {
         builder = builder.with_seed_mask(mask);
-    }
-    if let Some(partitions) = partitions {
-        builder = builder.with_num_partitions(partitions);
     }
     let outfile = NamedTempFile::new()?;
     let outpath = outfile.path().to_string_lossy().to_string();
@@ -198,7 +196,7 @@ fn dna(input: &'static str) -> Case {
         starts: Some(b"ACGT"),
         delimiter: b'%',
         mask: None,
-        partitions: None,
+        general_alphabet: false,
     }
 }
 
@@ -209,7 +207,7 @@ fn bytes(input: &'static str) -> Case {
         starts: None,
         delimiter: b'%',
         mask: None,
-        partitions: None,
+        general_alphabet: false,
     }
 }
 
@@ -229,12 +227,11 @@ fn table() -> Vec<Case> {
             });
         }
     }
-    for input in ["2", "3"] {
-        cases.push(Case {
-            delimiter: b'N',
-            ..dna(input)
-        });
-    }
+    // the input 3 holds N in a sequence
+    cases.push(Case {
+        delimiter: b'N',
+        ..dna("2")
+    });
     for input in ["2", "smol", "mostlya1", "mostlya2", "spaced_input"] {
         for mask in ["101", "1101", "11011", "10111011"] {
             cases.push(Case {
@@ -266,17 +263,22 @@ fn table() -> Vec<Case> {
             });
         }
     }
-    for partitions in [1, 2, 3] {
-        cases.push(Case {
-            partitions: Some(partitions),
-            ..dna("2")
-        });
-        cases.push(Case {
-            partitions: Some(partitions),
-            mask: Some("101"),
-            ..dna("2")
-        });
-    }
+    // two runs of A, of 12,000 and 9,000, put about 21,000
+    // suffixes in one bucket. the bucket holds more than
+    // PAR_GRAIN_SIZE suffixes. order_runs splits it where
+    // the keys that hold only A end.
+    let a_runs = format!(
+        ">a\n{long}C{short}GT\n",
+        long = "A".repeat(12000),
+        short = "A".repeat(9000)
+    );
+    let a_runs: &'static str = Box::leak(a_runs.into_boxed_str());
+    cases.push(dna(a_runs));
+    cases.push(bytes(a_runs));
+    cases.push(Case {
+        mask: Some("101"),
+        ..dna(a_runs)
+    });
     // two runs of 1200 N with equal remaining lengths, whose LCP is
     // the run plus what follows it
     let n_runs = format!(
@@ -309,6 +311,22 @@ fn table() -> Vec<Case> {
             ..bytes("uniprot")
         });
     }
+    // ! sorts below $, so ! takes rank 0. rank 0 also pads a key
+    // past the end of the text. under the mask, the $ of ACGT$ falls
+    // on a position that the mask skips. the padding of ACGT$ then
+    // meets the ! of ACGTA!C%CACGT$ at the next care position.
+    cases.push(Case {
+        general_alphabet: true,
+        mask: Some("1111011"),
+        ..bytes(">a\nACGTA!C\n>b\nCACGT\n")
+    });
+    // with $ as the delimiter and no mask, the padding of
+    // ACGTACG$ meets the ! of ACGTACG$!ACGTACG$.
+    cases.push(Case {
+        general_alphabet: true,
+        delimiter: SENTINEL,
+        ..bytes(">a\nACGTACG\n>b\n!ACGTACG\n")
+    });
     cases
 }
 
