@@ -1400,14 +1400,79 @@ fn create_warns_of_rare_characters() -> Result<()> {
     let input = input.to_string_lossy().to_string();
     let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
 
+    // `-t 64` and `RUST_MIN_STACK` test for a stack
+    // overflow. a debug build overflowed a 2 MiB worker
+    // stack on this input at 192 threads. when the rare
+    // search split the text into single bytes, 64
+    // threads and a 256 KiB stack on 4 cores overflowed
+    // in 12 of 13 debug runs.
     let output = Command::cargo_bin(PRG)?
-        .args(["create", "--general-alphabet", "-o", &outpath, &input])
+        .env("RUST_MIN_STACK", "262144")
+        .args([
+            "create",
+            "--general-alphabet",
+            "-t",
+            "64",
+            "-o",
+            &outpath,
+            &input,
+        ])
         .output()?;
-    assert!(output.status.success());
+    assert!(output.status.success(), "{output:?}");
     let stderr = String::from_utf8(output.stderr)?;
     let expected = "the text has rare characters, so each character takes 4 bits instead of 3 and a key covers 16 characters instead of 21; the build will be slower. They are: '3' (1), '8' (1), '=' (1), '>' (1), 'E' (1), 'L' (1), 'R' (1); the first is at position 86 of record 'r2'. Each is fewer than 1 in 1000000 of the text; check the sequence file.\n";
     assert!(stderr.contains("WARN"), "{stderr}");
     assert!(stderr.ends_with(expected), "{stderr}");
     assert_eq!(String::from_utf8(output.stdout)?, "");
+    Ok(())
+}
+
+// --------------------------------------------------
+#[test]
+fn create_refuses_a_bad_delimiter() -> Result<()> {
+    let dir = TempDir::new()?;
+    let input = dir.path().join("two.fa");
+    fs::write(&input, ">a\nACGTA\n>b\nCACGT\n")?;
+    let input = input.to_string_lossy().to_string();
+    let outpath = dir.path().join("out.sufr").to_string_lossy().to_string();
+    let create = |args: &[&str]| -> Result<(i32, String)> {
+        let output = Command::cargo_bin(PRG)?
+            .args(["create", "-o", &outpath, &input])
+            .args(args)
+            .output()?;
+        let code = output.status.code().expect("an exit code");
+        Ok((code, String::from_utf8(output.stderr)?))
+    };
+
+    for alphabet in [None, Some("--dna"), Some("--general-alphabet")] {
+        let flags = |delimiter| [&["-D", delimiter], alphabet.as_slice()].concat();
+        assert_eq!(
+            create(&flags("#"))?,
+            (
+                1,
+                "Error: the sequence delimiter '#' sorts below the sentinel \
+                 '$'; choose a delimiter that sorts above it\n"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            create(&flags("A"))?,
+            (
+                1,
+                "Error: the sequence delimiter 'A' occurs 3 times in the \
+                 sequences; choose a delimiter that no sequence holds\n"
+                    .to_string()
+            )
+        );
+    }
+    assert!(fs::metadata(&outpath).is_err(), "nothing written");
+
+    let (code, stderr) = create(&["-D", "é"])?;
+    assert_eq!(code, 2);
+    assert!(
+        stderr.contains("invalid value 'é'")
+            && stderr.contains("expected one ASCII character"),
+        "{stderr}"
+    );
     Ok(())
 }

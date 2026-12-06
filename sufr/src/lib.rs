@@ -87,7 +87,7 @@ pub struct CreateArgs {
     #[arg(value_name = "INPUT")]
     pub input: String,
 
-    /// The extra memory budget (in MiB) during sorting; default: size of the input text
+    /// Memory (in MiB) for the suffixes and keys gathered in one pass over the text, not a cap on peak memory (default: size of the input text)
     #[arg(long, value_name = "MIB")]
     pub memory_budget: Option<usize>,
 
@@ -116,8 +116,8 @@ pub struct CreateArgs {
     pub soft_mask: Option<SoftMask>,
 
     /// Character to separate sequences, not in any sequence and not below $
-    #[arg(short('D'), long, default_value = "%", value_name = "DELIM")]
-    pub sequence_delimiter: char,
+    #[arg(short('D'), long, default_value = "%", value_name = "DELIM", value_parser = parse_delimiter)]
+    pub sequence_delimiter: u8,
 
     /// Spaced seeds mask
     #[arg(short, long, value_name = "MASK")]
@@ -407,12 +407,10 @@ pub fn create(args: &CreateArgs) -> Result<()> {
         None if args.ignore_softmask => SoftMask::Replace(b'N'),
         None => SoftMask::Fold,
     };
-    let mut builder = SuffixArrayBuilder::from_sequence_file(
-        &args.input,
-        args.sequence_delimiter as u8,
-    )?
-    .with_soft_mask(soft_mask)
-    .with_general_alphabet(args.general_alphabet);
+    let mut builder =
+        SuffixArrayBuilder::from_sequence_file(&args.input, args.sequence_delimiter)?
+            .with_soft_mask(soft_mask)
+            .with_general_alphabet(args.general_alphabet);
     if args.is_dna {
         builder = builder.with_starts(b"ACGT").with_dna(true);
     } else if let Some(starts) = &args.starts {
@@ -646,6 +644,14 @@ fn parse_soft_mask(mode: &str) -> Result<SoftMask> {
             &[b] if b.is_ascii() => Ok(SoftMask::Replace(b)),
             _ => bail!("expected fold, preserve, or one ASCII character"),
         },
+    }
+}
+
+// --------------------------------------------------
+fn parse_delimiter(delimiter: &str) -> Result<u8> {
+    match delimiter.as_bytes() {
+        &[b] if b.is_ascii() => Ok(b),
+        _ => bail!("expected one ASCII character"),
     }
 }
 

@@ -23,6 +23,8 @@ struct Case {
     delimiter: u8,
 
     mask: Option<&'static str>,
+
+    general_alphabet: bool,
 }
 
 /// The text the build should index: the records joined by the
@@ -96,9 +98,11 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
         starts: start_bytes,
         delimiter,
         mask,
+        general_alphabet,
     } = *case;
     let label = format!(
-        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} force_64bit={force_64bit}",
+        "{} soft_mask={soft_mask:?} starts={:?} delimiter={} mask={mask:?} \
+         general_alphabet={general_alphabet} force_64bit={force_64bit}",
         if input.starts_with('>') {
             "inline"
         } else {
@@ -133,6 +137,7 @@ fn check(case: &Case, force_64bit: bool) -> Result<()> {
     let mut builder = SuffixArrayBuilder::from_sequence_file(&path, delimiter)?
         .with_soft_mask(soft_mask)
         .with_force_64bit(force_64bit)
+        .with_general_alphabet(general_alphabet)
         .with_write_lcp(true);
     if let Some(start_bytes) = start_bytes {
         builder = builder.with_starts(start_bytes);
@@ -191,6 +196,7 @@ fn dna(input: &'static str) -> Case {
         starts: Some(b"ACGT"),
         delimiter: b'%',
         mask: None,
+        general_alphabet: false,
     }
 }
 
@@ -201,6 +207,7 @@ fn bytes(input: &'static str) -> Case {
         starts: None,
         delimiter: b'%',
         mask: None,
+        general_alphabet: false,
     }
 }
 
@@ -220,12 +227,11 @@ fn table() -> Vec<Case> {
             });
         }
     }
-    for input in ["2", "3"] {
-        cases.push(Case {
-            delimiter: b'N',
-            ..dna(input)
-        });
-    }
+    // the input 3 holds N in a sequence
+    cases.push(Case {
+        delimiter: b'N',
+        ..dna("2")
+    });
     for input in ["2", "smol", "mostlya1", "mostlya2", "spaced_input"] {
         for mask in ["101", "1101", "11011", "10111011"] {
             cases.push(Case {
@@ -305,6 +311,22 @@ fn table() -> Vec<Case> {
             ..bytes("uniprot")
         });
     }
+    // ! sorts below $, so ! takes rank 0. rank 0 also pads a key
+    // past the end of the text. under the mask, the $ of ACGT$ falls
+    // on a position that the mask skips. the padding of ACGT$ then
+    // meets the ! of ACGTA!C%CACGT$ at the next care position.
+    cases.push(Case {
+        general_alphabet: true,
+        mask: Some("1111011"),
+        ..bytes(">a\nACGTA!C\n>b\nCACGT\n")
+    });
+    // with $ as the delimiter and no mask, the padding of
+    // ACGTACG$ meets the ! of ACGTACG$!ACGTACG$.
+    cases.push(Case {
+        general_alphabet: true,
+        delimiter: SENTINEL,
+        ..bytes(">a\nACGTACG\n>b\n!ACGTACG\n")
+    });
     cases
 }
 

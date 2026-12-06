@@ -11,13 +11,14 @@ use rayon::prelude::*;
 use std::{
     cell::RefCell,
     cmp::{max, Ordering},
-    fs::File,
+    ffi::OsString,
+    fs::{self, File},
     io,
     marker::PhantomData,
     mem,
     ops::Range,
-    path::Path,
-    ptr, slice,
+    path::{Path, PathBuf},
+    process, ptr, slice,
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
     time::Instant,
 };
@@ -79,9 +80,11 @@ impl SuffixArrayBuilder {
     /// `sequence_delimiter`: `%` suits biological sequence.
     ///
     /// The delimiter must not occur in any sequence or sort below the
-    /// sentinel `$`. It counts as one more distinct byte, which can
-    /// shorten the sort key. With [`Self::with_starts`], no suffix
-    /// starting with it is indexed unless the given bytes include it.
+    /// sentinel `$`. [`Self::build_to_file`] returns an error for a
+    /// delimiter that breaks either rule. It counts as one more distinct
+    /// byte, which can shorten the sort key. With [`Self::with_starts`],
+    /// no suffix starting with it is indexed unless the given bytes
+    /// include it.
     pub fn from_sequence_file(
         path: impl AsRef<Path>,
         sequence_delimiter: u8,
@@ -205,9 +208,8 @@ impl SuffixArrayBuilder {
         self
     }
 
-    /// Set the most bytes of suffixes to hold in memory while sorting
-    /// (default: the length of the text); a text whose suffixes need
-    /// more is scanned once per that many.
+    /// Set the bytes for the suffixes and keys gathered in one pass over the
+    /// text (default: the length of the text). It does not bound peak memory.
     pub fn with_memory_budget(mut self, bytes: usize) -> Self {
         self.memory_budget = Some(bytes);
         self
@@ -235,6 +237,9 @@ impl SuffixArrayBuilder {
     fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
         let mut text = mem::take(&mut self.text);
         let delimiter = delimiter(&text, &self.sequences);
+        if let Some(delimiter) = delimiter.filter(|&b| b < SENTINEL_CHARACTER) {
+            return Err(BuildError::DelimiterBelowSentinel { delimiter });
+        }
         let allowed = if self.dna {
             Some(allowed_table(NUCLEOTIDE_CODES, delimiter))
         } else if self.general_alphabet {
@@ -256,6 +261,21 @@ impl SuffixArrayBuilder {
             });
         }
         let counts = &normalized.after;
+        if let Some(given) = delimiter {
+            // soft masking can rewrite a lowercase delimiter
+            let joined = text[self.sequences[1].0 - 1];
+            let expected = self.sequences.len() as u64 - 1
+                + u64::from(joined == SENTINEL_CHARACTER);
+            // a text from from_data can break its contract
+            // and hold fewer delimiters than expected
+            let count = counts[joined as usize].saturating_sub(expected);
+            if count > 0 {
+                return Err(BuildError::DelimiterInSequence {
+                    delimiter: given,
+                    count,
+                });
+            }
+        }
         if let Some(warning) = rare_warning(text, &self.sequences, counts, delimiter) {
             warn!("{warning}");
         }
@@ -397,7 +417,8 @@ impl SuffixArrayBuilder {
         header.set_positions(self.write_lcp);
 
         let now = Instant::now();
-        let file = File::create(path).map_err(output_error)?;
+        let partial = Partial::new(path);
+        let file = File::create(&partial.path).map_err(output_error)?;
         write_all_at(&file, text, header.text_pos as u64).map_err(output_error)?;
 
         // ---
@@ -532,12 +553,41 @@ impl SuffixArrayBuilder {
         }
 
         header.write(&file).map_err(output_error)?;
+        partial.rename_to(path).map_err(output_error)?;
         info!(
             "Wrote suffix array to '{}' in {:?}",
             path.display(),
             now.elapsed()
         );
         Ok(())
+    }
+}
+
+/// The file in the output's directory that a build writes, then renames to
+/// the output path. Dropping it removes the file unless `rename_to` moved it.
+struct Partial {
+    path: PathBuf,
+}
+
+impl Partial {
+    fn new(output: &Path) -> Self {
+        let mut name = OsString::from(".");
+        name.push(output.file_name().unwrap_or_default());
+        name.push(format!(".{}.tmp", process::id()));
+        Partial {
+            path: output.with_file_name(name),
+        }
+    }
+
+    fn rename_to(&self, output: &Path) -> io::Result<()> {
+        fs::rename(&self.path, output)
+    }
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        // after a rename the file is gone and this fails
+        let _ = fs::remove_file(&self.path);
     }
 }
 
@@ -731,6 +781,11 @@ fn rare_warning(
     // a second pass over the text, taken only when there is a warning
     let first = text
         .par_iter()
+        // with no minimum length, rayon splits the text
+        // down to single bytes. the nested jobs overflowed
+        // a 256 KiB worker stack in a debug build at 64
+        // threads.
+        .with_min_len(PAR_GRAIN_SIZE)
         .position_first(|&b| is_rare[b as usize])
         .map(|at| {
             let (record, position) = record_at(sequences, at);
@@ -1125,6 +1180,10 @@ pub(super) trait KeyScheme: Sync {
 
     /// The LCP of the suffixes at `a` and `b`.
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize;
+
+    /// The number of key characters of the suffix at `i` that fall inside
+    /// a text of length `text_len`.
+    fn key_chars(&self, text_len: usize, i: usize) -> usize;
 }
 
 /// The keys of a build without a seed mask. The key of a suffix contains
@@ -1183,6 +1242,11 @@ impl KeyScheme for UnmaskedKeys {
 
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize {
         find_lcp(text, a, b, text.len(), 0, None)
+    }
+
+    #[inline(always)]
+    fn key_chars(&self, text_len: usize, i: usize) -> usize {
+        text_len - i
     }
 }
 
@@ -1360,20 +1424,23 @@ impl KeyScheme for MaskedKeys {
         // shortest first, and the LCP is the care positions that fit in
         // the shorter suffix
         sa.sort_unstable_by(|a, b| b.cmp(a));
-        let last = self.positions[self.positions.len() - 1];
         for k in 1..sa.len() {
-            let shorter = sa[k - 1].to_usize();
-            lcp[k] = W::from_usize(if shorter + last < text.len() {
-                self.positions.len()
-            } else {
-                self.positions
-                    .partition_point(|&p| shorter + p < text.len())
-            });
+            lcp[k] = W::from_usize(self.key_chars(text.len(), sa[k - 1].to_usize()));
         }
     }
 
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize {
         masked_lcp(&text[a..], &text[b..], &self.positions)
+    }
+
+    #[inline(always)]
+    fn key_chars(&self, text_len: usize, i: usize) -> usize {
+        let last = self.positions[self.positions.len() - 1];
+        if i + last < text_len {
+            self.positions.len()
+        } else {
+            self.positions.partition_point(|&p| i + p < text_len)
+        }
     }
 }
 
@@ -1707,11 +1774,8 @@ fn order_runs<W: Int, S: KeyScheme>(
         );
         // the right half leaves its first LCP at 0. the
         // keys differ at the split, so they give that LCP.
-        lcp[mid] = W::from_usize(
-            scheme
-                .packing()
-                .shared_chars(keyed[mid - 1].0, keyed[mid].0),
-        );
+        lcp[mid] =
+            W::from_usize(key_lcp(text.len(), scheme, keyed[mid - 1], keyed[mid]));
         return;
     }
     let mut run = 0;
@@ -1724,14 +1788,27 @@ fn order_runs<W: Int, S: KeyScheme>(
         }
         // the LCP across unequal keys is read off the keys
         if run > 0 {
-            lcp[run] = W::from_usize(
-                scheme
-                    .packing()
-                    .shared_chars(keyed[run - 1].0, keyed[run].0),
-            );
+            lcp[run] =
+                W::from_usize(key_lcp(text.len(), scheme, keyed[run - 1], keyed[run]));
         }
         run = i;
     }
+}
+
+/// The LCP of two suffixes with unequal keys, from the keys.
+#[inline(always)]
+fn key_lcp<W: Int, S: KeyScheme>(
+    text_len: usize,
+    scheme: &S,
+    (key_a, a): (u64, W),
+    (key_b, b): (u64, W),
+) -> usize {
+    // past the end of the text, a key holds rank 0. a real
+    // character can also have rank 0. the shared count can
+    // then run past the end of the shorter suffix.
+    let shorter = a.to_usize().max(b.to_usize());
+    let shared = scheme.packing().shared_chars(key_a, key_b);
+    shared.min(scheme.key_chars(text_len, shorter))
 }
 
 /// Find a change of key near the middle of `keyed`. The result is
@@ -2197,6 +2274,65 @@ mod test {
             other => panic!("{other:?}"),
         }
         assert!(build_error(b"ACGT%AeF*$", &two, Check::Default).is_none());
+    }
+
+    #[test]
+    fn a_delimiter_below_the_sentinel_is_refused() {
+        let two = [(0, "one"), (5, "two")];
+        for check in [Check::Default, Check::Dna, Check::General] {
+            match build_error(b"ACGT#ACGT$", &two, check) {
+                Some(BuildError::DelimiterBelowSentinel { delimiter: b'#' }) => {}
+                other => panic!("{other:?}"),
+            }
+            let err = build_error(b"ACGT$ACGT$", &two, check);
+            assert!(err.is_none(), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn a_delimiter_in_a_sequence_is_refused() {
+        let three = [(0, "one"), (5, "two"), (10, "three")];
+        for check in [Check::Default, Check::Dna, Check::General] {
+            match build_error(b"CGTAACCGTATTGA$", &three, check) {
+                Some(BuildError::DelimiterInSequence {
+                    delimiter: b'A',
+                    count: 2,
+                }) => {}
+                other => panic!("{other:?}"),
+            }
+            let err = build_error(b"CGTA%CCGT%TTGA$", &three, check);
+            assert!(err.is_none(), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn a_lowercase_delimiter_is_checked_after_the_soft_mask() {
+        let two = [(0, "one"), (5, "two")];
+        let build = |text: &[u8], soft_mask| {
+            let sequences = two.map(|(start, name)| (start, name.to_string()));
+            let outfile = NamedTempFile::new().unwrap();
+            SuffixArrayBuilder::new(text.to_vec(), sequences.to_vec())
+                .with_soft_mask(soft_mask)
+                .build_to_file(outfile.path())
+                .err()
+        };
+        // folding makes the delimiter x the same byte as the X before it
+        match build(b"ACXTxACGT$", SoftMask::Fold) {
+            Some(BuildError::DelimiterInSequence {
+                delimiter: b'x',
+                count: 1,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert!(build(b"ACXTxACGT$", SoftMask::Preserve).is_none());
+        assert!(build(b"ACGTxACGT$", SoftMask::Fold).is_none());
+        match build(b"ACgTxACGT$", SoftMask::Replace(b'N')) {
+            Some(BuildError::DelimiterInSequence {
+                delimiter: b'x',
+                count: 1,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

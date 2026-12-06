@@ -52,6 +52,20 @@ pub enum BuildError {
         /// The position in that sequence of its first one, from 1.
         position: usize,
     },
+
+    /// The sequence delimiter sorts below the sentinel `$`.
+    DelimiterBelowSentinel {
+        /// The sequence delimiter.
+        delimiter: u8,
+    },
+
+    /// The sequence delimiter occurs in a sequence.
+    DelimiterInSequence {
+        /// The sequence delimiter.
+        delimiter: u8,
+        /// The number of times it occurs in the sequences.
+        count: u64,
+    },
 }
 
 impl Display for BuildError {
@@ -97,6 +111,24 @@ impl Display for BuildError {
                     show_counts(characters)
                 )
             }
+            BuildError::DelimiterBelowSentinel { delimiter } => write!(
+                f,
+                "the sequence delimiter {} sorts below the sentinel '$'; \
+                 choose a delimiter that sorts above it",
+                show_byte(*delimiter)
+            ),
+            BuildError::DelimiterInSequence { delimiter, count } => {
+                let times = match count {
+                    1 => "once".to_string(),
+                    _ => format!("{count} times"),
+                };
+                write!(
+                    f,
+                    "the sequence delimiter {} occurs {times} in the \
+                     sequences; choose a delimiter that no sequence holds",
+                    show_byte(*delimiter)
+                )
+            }
         }
     }
 }
@@ -106,7 +138,10 @@ impl Error for BuildError {
         match self {
             BuildError::Input { source, .. } => Some(source.as_ref()),
             BuildError::Io { source, .. } => Some(source),
-            BuildError::MaskLength { .. } | BuildError::Alphabet { .. } => None,
+            BuildError::MaskLength { .. }
+            | BuildError::Alphabet { .. }
+            | BuildError::DelimiterBelowSentinel { .. }
+            | BuildError::DelimiterInSequence { .. } => None,
         }
     }
 }
@@ -116,15 +151,18 @@ impl Error for BuildError {
 pub(crate) fn show_counts(characters: &[(u8, u64)]) -> String {
     let shown: Vec<String> = characters
         .iter()
-        .map(|&(b, count)| {
-            if b.is_ascii_graphic() || b == b' ' {
-                format!("'{}' ({count})", b as char)
-            } else {
-                format!("{b:#04x} ({count})")
-            }
-        })
+        .map(|&(b, count)| format!("{} ({count})", show_byte(b)))
         .collect();
     shown.join(", ")
+}
+
+/// `b` as text: printable ASCII in quotes, any other byte in hex.
+fn show_byte(b: u8) -> String {
+    if b.is_ascii_graphic() || b == b' ' {
+        format!("'{}'", b as char)
+    } else {
+        format!("{b:#04x}")
+    }
 }
 
 /// An error opening a _.sufr_ file.

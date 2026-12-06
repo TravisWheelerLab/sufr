@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- `sufr create` orders suffixes that share long prefixes without reading
+  all that they share. Before it sorts, it marks about one position in
+  128 of the text as an anchor and ranks the suffixes that start at the
+  anchors. It then compares two suffixes with equal keys as far as their
+  next anchor and, past that, by the ranks of those anchors. It orders
+  the suffixes inside a long run of one character, such as `N`, by the
+  lengths of their runs. The merge sort still orders a build with a seed
+  mask, and any run of equal keys with no anchor near. With 32 threads,
+  200 *M. tuberculosis* genomes build in 9 s, against 55 s in 0.9.0, and
+  2,000 of them in 125 s, against 945 s; hg38 without `--dna` builds in
+  26 s, against 59 to 69 s, and T2T-CHM13 in 21 s, against 22 s. With
+  `--write-lcp`, hg38 `--dna` builds in 26 s, against 24 s. Peak memory
+  rises by 0.1 to 3.0 GB in these builds. The output is unchanged.
+
+## 0.9.0 - 2026-12-05
+
+sufr `0.9.0` builds large genomes faster and checks its input more
+strictly. The sections below list every change. These are the main
+ones:
+
+- `sufr create` reads its input on all threads and sorts each bucket of
+  leading characters separately. Threads share the work of a large
+  bucket.
+- The build refuses a character outside the alphabet it expects, and a
+  sequence delimiter that breaks its documented rules. **A text that
+  0.8.0 accepted may now need `--general-alphabet`.**
+- `sufr create` no longer reads FASTQ or compressed input, and it no
+  longer has `--num-partitions`.
+- `--write-lcp` no longer stores some LCPs one too high.
+
+0.9.0 writes the same _.sufr_ format as 0.8.0, so it opens the files
+that 0.8.0 wrote.
+
 ### Added
 
 - Add `SuffixArrayBuilder::with_general_alphabet` and
@@ -34,6 +69,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `with_general_alphabet(true)`. A header line joined to the end of a
   sequence line is legal FASTA, and its characters are read as
   sequence; the build now refuses it.
+- (breaking) `sufr create` and `SuffixArrayBuilder` refuse a sequence
+  delimiter that sorts below the sentinel `$` or occurs in a sequence.
+  The documentation stated both rules. Version 0.8.0 checked neither.
+  The build returns `BuildError::DelimiterBelowSentinel` or
+  `BuildError::DelimiterInSequence`. The check counts a lowercase
+  delimiter after the soft mask rewrites it. `sufr create -D` refuses a
+  character outside ASCII. Version 0.8.0 used the low byte of its code
+  point.
 - `sufr` prints warnings to stderr when `--log` is not given. It used
   to log nothing without `--log`.
 - `sufr create` caches an LCP only when the call that found it compared
@@ -61,20 +104,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   faster, and the output is unchanged.
 - `sufr create` drops spaces, tabs and other whitespace inside a
   sequence. 0.8.0 kept spaces and tabs in the text.
-- `sufr create` orders suffixes that share long prefixes without reading
-  all that they share. Before it sorts, it marks about one position in
-  128 of the text as an anchor and ranks the suffixes that start at the
-  anchors. It then compares two suffixes with equal keys as far as their
-  next anchor and, past that, by the ranks of those anchors. It orders
-  the suffixes inside a long run of one character, such as `N`, by the
-  lengths of their runs. The merge sort still orders a build with a seed
-  mask, and any run of equal keys with no anchor near. With 32 threads,
-  200 *M. tuberculosis* genomes build in 10 s, down from 55 s, and 2,000
-  of them in 153 s, down from 1,016 s; hg38 without `--dna` builds in
-  32 s, down from 62 to 72 s, and T2T-CHM13 in 26 s, down from 27 s.
-  With `--write-lcp`, hg38 `--dna` builds in 31 s, up from 29 s. Peak
-  memory rises by 0.1 to 1.5 GB in these builds. The output is unchanged.
-
 ### Removed
 
 - (breaking) Remove `sufr create --num-partitions` (`-n`) and
@@ -85,8 +114,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `sufr create` and `SuffixArrayBuilder::build_to_file` write to a
+  hidden file in the directory of the output and rename it to the output
+  path when the build finishes. A build that fails no longer truncates
+  the file that was at the output path. It also removes its partial
+  file.
+- `sufr create --help`, the READMEs and the documentation of
+  `SuffixArrayBuilder::with_memory_budget` no longer describe the memory
+  budget as a cap on memory. The budget sets the bytes of suffixes and
+  keys that the build gathers in one pass over the text. The sort takes
+  more memory than the budget.
 - `sufr create` names a record that has no name by its 1-based number.
   0.8.0 named it one higher, so an unnamed first record was named `2`.
+- `sufr create --write-lcp` and `SuffixArrayBuilder::with_write_lcp` no
+  longer store some LCP values one too high. We found wrong values in
+  two kinds of build:
+  - a build with a seed mask, of a text with a byte that sorts below the
+    sentinel `$`, such as `!` under `--general-alphabet`
+  - a build with `$` as the sequence delimiter, of a text with an empty
+    record or with a byte below `$`
 
 ## 0.8.0 - 2026-11-25
 
