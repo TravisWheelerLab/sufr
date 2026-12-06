@@ -87,6 +87,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   more memory than the budget.
 - `sufr create` names a record that has no name by its 1-based number.
   0.8.0 named it one higher, so an unnamed first record was named `2`.
+- `sufr create --write-lcp` and `SuffixArrayBuilder::with_write_lcp` no
+  longer store some LCP values one too high. We found wrong values in
+  two kinds of build:
+  - a build with a seed mask, of a text with a byte that sorts below the
+    sentinel `$`, such as `!` under `--general-alphabet`
+  - a build with `$` as the sequence delimiter, of a text with an empty
+    record or with a byte below `$`
 
 ## 0.8.0 - 2026-11-25
 

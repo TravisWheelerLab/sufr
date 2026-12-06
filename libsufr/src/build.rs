@@ -1109,6 +1109,10 @@ pub(super) trait KeyScheme: Sync {
 
     /// The LCP of the suffixes at `a` and `b`.
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize;
+
+    /// The number of key characters of the suffix at `i` that fall inside
+    /// a text of length `text_len`.
+    fn key_chars(&self, text_len: usize, i: usize) -> usize;
 }
 
 /// The keys of a build without a seed mask. The key of a suffix contains
@@ -1158,6 +1162,11 @@ impl KeyScheme for UnmaskedKeys {
 
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize {
         find_lcp(text, a, b, text.len(), 0, None)
+    }
+
+    #[inline(always)]
+    fn key_chars(&self, text_len: usize, i: usize) -> usize {
+        text_len - i
     }
 }
 
@@ -1335,20 +1344,23 @@ impl KeyScheme for MaskedKeys {
         // shortest first, and the LCP is the care positions that fit in
         // the shorter suffix
         sa.sort_unstable_by(|a, b| b.cmp(a));
-        let last = self.positions[self.positions.len() - 1];
         for k in 1..sa.len() {
-            let shorter = sa[k - 1].to_usize();
-            lcp[k] = W::from_usize(if shorter + last < text.len() {
-                self.positions.len()
-            } else {
-                self.positions
-                    .partition_point(|&p| shorter + p < text.len())
-            });
+            lcp[k] = W::from_usize(self.key_chars(text.len(), sa[k - 1].to_usize()));
         }
     }
 
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize {
         masked_lcp(&text[a..], &text[b..], &self.positions)
+    }
+
+    #[inline(always)]
+    fn key_chars(&self, text_len: usize, i: usize) -> usize {
+        let last = self.positions[self.positions.len() - 1];
+        if i + last < text_len {
+            self.positions.len()
+        } else {
+            self.positions.partition_point(|&p| i + p < text_len)
+        }
     }
 }
 
@@ -1682,11 +1694,8 @@ fn order_runs<W: Int, S: KeyScheme>(
         );
         // the right half leaves its first LCP at 0. the
         // keys differ at the split, so they give that LCP.
-        lcp[mid] = W::from_usize(
-            scheme
-                .packing()
-                .shared_chars(keyed[mid - 1].0, keyed[mid].0),
-        );
+        lcp[mid] =
+            W::from_usize(key_lcp(text.len(), scheme, keyed[mid - 1], keyed[mid]));
         return;
     }
     let mut run = 0;
@@ -1699,14 +1708,27 @@ fn order_runs<W: Int, S: KeyScheme>(
         }
         // the LCP across unequal keys is read off the keys
         if run > 0 {
-            lcp[run] = W::from_usize(
-                scheme
-                    .packing()
-                    .shared_chars(keyed[run - 1].0, keyed[run].0),
-            );
+            lcp[run] =
+                W::from_usize(key_lcp(text.len(), scheme, keyed[run - 1], keyed[run]));
         }
         run = i;
     }
+}
+
+/// The LCP of two suffixes with unequal keys, from the keys.
+#[inline(always)]
+fn key_lcp<W: Int, S: KeyScheme>(
+    text_len: usize,
+    scheme: &S,
+    (key_a, a): (u64, W),
+    (key_b, b): (u64, W),
+) -> usize {
+    // past the end of the text, a key holds rank 0. a real
+    // character can also have rank 0. the shared count can
+    // then run past the end of the shorter suffix.
+    let shorter = a.to_usize().max(b.to_usize());
+    let shared = scheme.packing().shared_chars(key_a, key_b);
+    shared.min(scheme.key_chars(text_len, shorter))
 }
 
 /// Find a change of key near the middle of `keyed`. The result is
