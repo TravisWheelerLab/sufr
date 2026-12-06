@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-06T04:19:25.659731486Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-06T04:04:25.659731486Z",
+  "updated_at": "2026-12-06T04:08:01.807233994Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -167,6 +167,14 @@
       "at": "2026-12-05T19:42:37.484696255Z",
       "author": "Jack Roddy/dace2507",
       "text": "Merged `dev` at `9bff85c` into `anchor-ties` as `5736af8`. Jack pushed it on 2026-12-05, so no history was rewritten. The tree of the merge equals `9d80ba9` applied on `dev`:\n\n- `build.rs` keeps the sort of #23 and the libsail reader from `dev`, plus the anchor code.\n- The merge drops the code of `615ad9d` and `7b49e67`, and removes `fasta.rs`, because #23 and the libsail reader replace them.\n- `libsufr/tests/anchors.rs` no longer calls `with_num_partitions`.\n\n`cargo test --workspace --all-features` passes with 4 test threads. The CHANGELOG entry and the message of `9d80ba9` still give timings against `7b49e67`. The review of `anchors.rs` is `sufr-ec1ef9`.",
+      "commit": "5736af8",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "e3046d08",
+      "at": "2026-12-06T04:08:01.807228209Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Travis asked me to take this back on 2026-12-05, to get anchors working on the released code. Local, not committed: `origin/main` (0.9.0, `b3edac8`) merged into `anchor-ties` at `5736af8` in `~/git/sufr-tie-proto`. Three conflicts, resolved: `README.md` (anchor sentences kept, the memory-budget lines from main), `build.rs` (`with_anchors` kept, the memory-budget doc from main), and the CHANGELOG entry for anchors, which the merge had placed in the 0.9.0 section and is now under a new Unreleased heading. `cargo test --release` and `cargo test` pass, clippy shows only the two known warnings, fmt clean. Benchmark against 0.9.0 running: `lcpstats/v090.timing1.log`, script `/data/sufr-bench/tieproto/v090_bench.sh`, binaries `sufr-090` and `sufr-anchors-090`. The CHANGELOG entry still carries timings against `7b49e67`. Travis's aim: with N runs cheap, stop needing `--dna`, which would simplify `sufr append`.",
       "commit": "5736af8",
       "branch": "anchor-ties"
     }
