@@ -1,0 +1,28 @@
+{
+  "id": "sufr-a3a8e0",
+  "title": "Check whether `count` and `locate` under `-m` missed hits on files with LCPs one too high",
+  "body": "Before `1b4faeb`, `--write-lcp` stored some LCPs one too high in two kinds of build. `sufr-b96ee1` describes both. Version 0.8.0 has the bug.\n\n`TypedSuffixArray::subsample` in `libsufr/src/typed.rs` starts a group where the stored LCP falls below the cap, when the file has an LCP array. A value one too high could hide a group boundary. Then `count` or `locate` under `-m` on such a file may miss hits. No input has shown that yet.\n\nDone when a test or a reading of `subsample` says whether such a file can miss hits. If it can, the CHANGELOG tells users to rebuild those files.",
+  "type": "task",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-06T03:08:55.601628909Z",
+  "updated_at": "2026-12-06T03:08:55.601628909Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    },
+    "closed": null
+  }
+}
