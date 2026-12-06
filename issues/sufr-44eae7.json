@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-06T15:07:40.914705669Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-06T14:52:40.914705669Z",
+  "updated_at": "2026-12-06T14:52:40.954959819Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -192,6 +192,14 @@
       "author": "Travis/a4ae5d97",
       "text": "Handoff files for this work were written on 2026-12-06 in `~/notebook/2026/11-28-sufr-analysis` on catalyst: `HANDOFF.md`, `NOTES-anchors.md`, `NOTES-anchors.for_agent.md`, `TRAPS.md` (17 entries added) and `TODO.md`. The merge of 0.9.0 into `anchor-ties` is still open and uncommitted in `~/git/sufr-tie-proto`, with its message waiting for Travis's approval.",
       "commit": "5736af8",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "99f079cd",
+      "at": "2026-12-06T14:52:40.954954841Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Merge of main (0.9.0, b3edac8) into anchor-ties committed locally as 0be1ac0 on 2026-12-06, with the message Travis saw. cargo test --release: 148 passed just before the commit. Not pushed: origin/anchor-ties is still 5736af8; waiting for Travis's word on the push, since Jack also works on the branch.",
+      "commit": "0be1ac0",
       "branch": "anchor-ties"
     }
   ],
