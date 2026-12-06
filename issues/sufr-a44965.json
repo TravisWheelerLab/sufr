@@ -3,20 +3,20 @@
   "title": "A failed create leaves its output truncated and without a header",
   "body": "`SuffixArrayBuilder::build_to_file` in `libsufr/src/build.rs` writes a `.sufr` file. It calls the private function `build`, which works in this order:\n\n1. It counts the buckets and builds the keys.\n2. It opens the output with `File::create`, which truncates any file at that path.\n3. It writes the text. Then it writes each bucket's suffix array and LCP as `sort_bucket` finishes it.\n4. It writes the header last.\n\nIf the build returns an error or panics after step 2, the file at the output path has no header, and `sufr` cannot open it. The truncation in step 2 destroys any file that was at that path before the build. No code removes the partial file. Neither the builder nor the CLI writes to a temporary name.\n\n## Proposal\n\nWrite to a temporary name in the directory of the output. Rename the file to the output path after `build` writes the header.\n\n## Cost\n\nWhile the build runs, the old file and the new one both take disk space.\n\n## Open\n\n- Did `dev` before `f085e43` truncate the output in the same way? Nobody has checked.",
   "type": "bug",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": "sufr-dd9802",
   "blocked_by": [],
   "related": [],
   "assignee": "Jack Roddy/fd403224",
-  "lease_expires": "2026-12-05T20:56:48.612632344Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-13T20:31:56.825240611Z",
-  "updated_at": "2026-12-05T21:08:58.643642376Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-06T03:03:11.157788622Z",
+  "closed_at": "2026-12-06T03:03:11.157788622Z",
+  "close_reason": "Landed in `0ecf44a` on the local branch `dev-bug-fixes`. Jack signed off on the fix. `write_cache` still truncates and then writes.",
+  "resolution": "done",
   "notes": [
     {
       "id": "9ef6faee",
@@ -32,6 +32,9 @@
       "commit": "f085e43",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    }
   }
 }
