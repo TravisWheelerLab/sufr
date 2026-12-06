@@ -34,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `with_general_alphabet(true)`. A header line joined to the end of a
   sequence line is legal FASTA, and its characters are read as
   sequence; the build now refuses it.
+- (breaking) `sufr create` and `SuffixArrayBuilder` refuse a sequence
+  delimiter that sorts below the sentinel `$` or occurs in a sequence.
+  The documentation stated both rules. Version 0.8.0 checked neither.
+  The build returns `BuildError::DelimiterBelowSentinel` or
+  `BuildError::DelimiterInSequence`. The check counts a lowercase
+  delimiter after the soft mask rewrites it. `sufr create -D` refuses a
+  character outside ASCII. Version 0.8.0 used the low byte of its code
+  point.
 - `sufr` prints warnings to stderr when `--log` is not given. It used
   to log nothing without `--log`.
 - `sufr create` caches an LCP only when the call that found it compared

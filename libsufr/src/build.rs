@@ -75,9 +75,11 @@ impl SuffixArrayBuilder {
     /// `sequence_delimiter`: `%` suits biological sequence.
     ///
     /// The delimiter must not occur in any sequence or sort below the
-    /// sentinel `$`. It counts as one more distinct byte, which can
-    /// shorten the sort key. With [`Self::with_starts`], no suffix
-    /// starting with it is indexed unless the given bytes include it.
+    /// sentinel `$`. [`Self::build_to_file`] returns an error for a
+    /// delimiter that breaks either rule. It counts as one more distinct
+    /// byte, which can shorten the sort key. With [`Self::with_starts`],
+    /// no suffix starting with it is indexed unless the given bytes
+    /// include it.
     pub fn from_sequence_file(
         path: impl AsRef<Path>,
         sequence_delimiter: u8,
@@ -218,6 +220,9 @@ impl SuffixArrayBuilder {
     fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
         let mut text = mem::take(&mut self.text);
         let delimiter = delimiter(&text, &self.sequences);
+        if let Some(delimiter) = delimiter.filter(|&b| b < SENTINEL_CHARACTER) {
+            return Err(BuildError::DelimiterBelowSentinel { delimiter });
+        }
         let allowed = if self.dna {
             Some(allowed_table(NUCLEOTIDE_CODES, delimiter))
         } else if self.general_alphabet {
@@ -239,6 +244,21 @@ impl SuffixArrayBuilder {
             });
         }
         let counts = &normalized.after;
+        if let Some(given) = delimiter {
+            // soft masking can rewrite a lowercase delimiter
+            let joined = text[self.sequences[1].0 - 1];
+            let expected = self.sequences.len() as u64 - 1
+                + u64::from(joined == SENTINEL_CHARACTER);
+            // a text from from_data can break its contract
+            // and hold fewer delimiters than expected
+            let count = counts[joined as usize].saturating_sub(expected);
+            if count > 0 {
+                return Err(BuildError::DelimiterInSequence {
+                    delimiter: given,
+                    count,
+                });
+            }
+        }
         if let Some(warning) = rare_warning(text, &self.sequences, counts, delimiter) {
             warn!("{warning}");
         }
@@ -2152,6 +2172,65 @@ mod test {
             other => panic!("{other:?}"),
         }
         assert!(build_error(b"ACGT%AeF*$", &two, Check::Default).is_none());
+    }
+
+    #[test]
+    fn a_delimiter_below_the_sentinel_is_refused() {
+        let two = [(0, "one"), (5, "two")];
+        for check in [Check::Default, Check::Dna, Check::General] {
+            match build_error(b"ACGT#ACGT$", &two, check) {
+                Some(BuildError::DelimiterBelowSentinel { delimiter: b'#' }) => {}
+                other => panic!("{other:?}"),
+            }
+            let err = build_error(b"ACGT$ACGT$", &two, check);
+            assert!(err.is_none(), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn a_delimiter_in_a_sequence_is_refused() {
+        let three = [(0, "one"), (5, "two"), (10, "three")];
+        for check in [Check::Default, Check::Dna, Check::General] {
+            match build_error(b"CGTAACCGTATTGA$", &three, check) {
+                Some(BuildError::DelimiterInSequence {
+                    delimiter: b'A',
+                    count: 2,
+                }) => {}
+                other => panic!("{other:?}"),
+            }
+            let err = build_error(b"CGTA%CCGT%TTGA$", &three, check);
+            assert!(err.is_none(), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn a_lowercase_delimiter_is_checked_after_the_soft_mask() {
+        let two = [(0, "one"), (5, "two")];
+        let build = |text: &[u8], soft_mask| {
+            let sequences = two.map(|(start, name)| (start, name.to_string()));
+            let outfile = NamedTempFile::new().unwrap();
+            SuffixArrayBuilder::new(text.to_vec(), sequences.to_vec())
+                .with_soft_mask(soft_mask)
+                .build_to_file(outfile.path())
+                .err()
+        };
+        // folding makes the delimiter x the same byte as the X before it
+        match build(b"ACXTxACGT$", SoftMask::Fold) {
+            Some(BuildError::DelimiterInSequence {
+                delimiter: b'x',
+                count: 1,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert!(build(b"ACXTxACGT$", SoftMask::Preserve).is_none());
+        assert!(build(b"ACGTxACGT$", SoftMask::Fold).is_none());
+        match build(b"ACgTxACGT$", SoftMask::Replace(b'N')) {
+            Some(BuildError::DelimiterInSequence {
+                delimiter: b'x',
+                count: 1,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

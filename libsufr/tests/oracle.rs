@@ -220,12 +220,11 @@ fn table() -> Vec<Case> {
             });
         }
     }
-    for input in ["2", "3"] {
-        cases.push(Case {
-            delimiter: b'N',
-            ..dna(input)
-        });
-    }
+    // the input 3 holds N in a sequence
+    cases.push(Case {
+        delimiter: b'N',
+        ..dna("2")
+    });
     for input in ["2", "smol", "mostlya1", "mostlya2", "spaced_input"] {
         for mask in ["101", "1101", "11011", "10111011"] {
             cases.push(Case {
