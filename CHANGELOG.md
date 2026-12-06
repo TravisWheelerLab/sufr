@@ -72,6 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `sufr create --help`, the READMEs and the documentation of
+  `SuffixArrayBuilder::with_memory_budget` no longer describe the memory
+  budget as a cap on memory. The budget sets the bytes of suffixes and
+  keys that the build gathers in one pass over the text. The sort takes
+  more memory than the budget.
 - `sufr create` names a record that has no name by its 1-based number.
   0.8.0 named it one higher, so an unnamed first record was named `2`.
 

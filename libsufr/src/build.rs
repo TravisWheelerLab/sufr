@@ -189,9 +189,8 @@ impl SuffixArrayBuilder {
         self
     }
 
-    /// Set the most bytes of suffixes to hold in memory while sorting
-    /// (default: the length of the text); a text whose suffixes need
-    /// more is scanned once per that many.
+    /// Set the bytes for the suffixes and keys gathered in one pass over the
+    /// text (default: the length of the text). It does not bound peak memory.
     pub fn with_memory_budget(mut self, bytes: usize) -> Self {
         self.memory_budget = Some(bytes);
         self

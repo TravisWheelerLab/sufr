@@ -71,7 +71,7 @@ Arguments:
 
 Options:
   -n, --num-partitions <NUM_PARTS>  Subproblem count [default: 1024]
-      --memory-budget <MIB>         The extra memory budget (in MiB) during sorting; default: size of the input text
+      --memory-budget <MIB>         Memory (in MiB) for the suffixes and keys gathered in one pass over the text, not a cap on peak memory (default: size of the input text)
   -o, --output <OUTPUT>             Output file
   -d, --dna                         Input is DNA: same as --starts ACGT
       --starts <CHARS>              Index only suffixes starting with one of these characters
@@ -110,11 +110,13 @@ With `--starts ACGT`, we skip suffixes that begin with any character other than 
 `--dna` is short for `--starts ACGT`.
 `-i|--ignore-softmask` is short for `--soft-mask N` and requires `--dna`, so we also skip suffixes that start in soft-masked regions.
 
-Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow; a key typically holds 21 characters of DNA.
+Next, we pack the first characters of each suffix into a 64-bit key, using as few bits per character as the bytes in the text allow. A key typically holds 21 characters of DNA.
 With `--seed-mask`, the key holds only the mask's care positions.
 In a first pass, we count the suffixes in each bucket of leading characters and group adjacent buckets into at most `--num-partitions` partitions of roughly equal size.
 We sort each partition by its keys and merge sort only the runs of suffixes whose keys are equal.
-`--memory-budget` sets how many bytes of suffixes we hold in memory at once; if the suffixes need more, we scan the text once per budget.
+`--memory-budget` sets how many bytes of suffixes and keys we gather in one pass over the text.
+If they need more, we take one pass per budget.
+The sort takes more memory than that, so the budget does not bound peak memory.
 We write each sorted partition straight to its place in the output file.
 
 The `sufr` CLI writes an output file containing the original sequence data, the sorted suffix array, and other metadata used to generate it, plus the LCP array when given `--write-lcp`.

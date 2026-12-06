@@ -87,7 +87,7 @@ pub struct CreateArgs {
     #[arg(value_name = "INPUT")]
     pub input: String,
 
-    /// The extra memory budget (in MiB) during sorting; default: size of the input text
+    /// Memory (in MiB) for the suffixes and keys gathered in one pass over the text, not a cap on peak memory (default: size of the input text)
     #[arg(long, value_name = "MIB")]
     pub memory_budget: Option<usize>,
 
