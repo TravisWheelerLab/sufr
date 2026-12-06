@@ -746,6 +746,11 @@ fn rare_warning(
     // a second pass over the text, taken only when there is a warning
     let first = text
         .par_iter()
+        // with no minimum length, rayon splits the text
+        // down to single bytes. the nested jobs overflowed
+        // a 256 KiB worker stack in a debug build at 64
+        // threads.
+        .with_min_len(PAR_GRAIN_SIZE)
         .position_first(|&b| is_rare[b as usize])
         .map(|at| {
             let (record, position) = record_at(sequences, at);
