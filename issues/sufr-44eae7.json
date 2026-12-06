@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-06T16:49:17.350779224Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-06T16:34:17.350779224Z",
+  "updated_at": "2026-12-06T16:34:17.394283079Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -207,6 +207,14 @@
       "at": "2026-12-06T14:54:15.198054715Z",
       "author": "Travis/a4ae5d97",
       "text": "Pushed 0be1ac0 to origin/anchor-ties on 2026-12-06 (fast-forward from 5736af8). The first push was 'remote rejected (failed)' again; the retry worked. No PR yet.",
+      "commit": "0be1ac0",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "4b128505",
+      "at": "2026-12-06T16:34:17.394278157Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Quiet-machine rerun against 0.9.0 on 2026-12-06 (`lcpstats/v090.timing3.quiet.log`, 32 threads, machine idle but for the benchmark, 30 of 30 outputs identical): mtb2000 947.6 s to 126.9 s; ecoli1500 592.0 s to 121.9 s; mtb200 53.2 s to 9.1 s; ecoli200 30.5 s to 11.2 s; hg38 without `--dna` 53.9 s to 25.6 s; CHM13 21.6 s to 21.2 s; hg38 `--dna` 20.9 s to 21.1 s; SwissProt 1.6 s both. With `--write-lcp`: mtb200 57.0 s to 11.0 s; hg38 without `--dna` 66.3 s to 34.8 s; CHM13 26.2 s to 26.3 s; hg38 `--dna` 23.8 s to 25.9 s. Peak memory up by at most 2.5 GB. Simulated copies (`v090.timing4.sim.log`, `/data/sufr-bench/diag/sim{50,200}.fa`): sim50 46.8 and 45.4 s to 2.3 s, identical; sim200 0.9.0 killed at 1,800 s, branch 10.2 s. With no 0.9.0 output for sim200, a `--write-lcp` build of it (12.6 s) was checked with `lcpstats/sacheck.cpp`, which runs libsais on the text stored in a sufr file: SA and LCP both match in all 905,647,200 entries. Benchmark suite (10 MiB, 4 threads) against 0.9.0: normal 0.24 to 0.26 s, protein 0.25 to 0.26 s, long-n 0.45 to 0.36 s, long-repeats 0.77 to 0.49 s, masks level. A PR body is drafted in `anchor-pr-body-2026-12-06.md` in the notebook folder, waiting for Travis's approval; he cut the sections on Myers, rejected approaches and things not in the branch. The CHANGELOG entry on the branch still has the numbers of the first 0.9.0 run.",
       "commit": "0be1ac0",
       "branch": "anchor-ties"
     }
