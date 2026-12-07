@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-07T01:15:29.808065879Z",
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-07T02:52:51.727271941Z",
+  "updated_at": "2026-12-07T02:58:10.625502981Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -39,6 +39,14 @@
       "at": "2026-12-07T02:52:51.727270793Z",
       "author": "Travis/a4ae5d97",
       "text": "Committed as 92f957d \"Add build_in_memory and make from_data stable\" on in-memory-build (one commit above 9c1c452), message approved by Travis on 2026-12-06. Not pushed, no PR yet. The message cites issue #11 (open since 2025-06-10, a user asking for in-memory construction) and the FM index on top of sufr as motivation. A PR body should carry 'Closes #11'.",
+      "commit": "92f957d",
+      "branch": "in-memory-build"
+    },
+    {
+      "id": "46d87d72",
+      "at": "2026-12-07T02:58:10.625501052Z",
+      "author": "Travis/a4ae5d97",
+      "text": "PR #25 opened into dev on 2026-12-06 with the body Travis approved (in-memory-pr-body-2026-12-06.md in the notebook folder); it carries 'Closes #11'. Head 92f957d.",
       "commit": "92f957d",
       "branch": "in-memory-build"
     }
