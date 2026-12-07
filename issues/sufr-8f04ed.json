@@ -1,7 +1,7 @@
 {
   "id": "sufr-8f04ed",
-  "title": "Some append runs with LCP take 6 to 7 s longer than others",
-  "body": "On CHM13 (3.05 Gbp plus chrY and chrM, 32 threads) `append --write-lcp` took 20.1, 19.6 and 20.3 s in one set of runs and 26.1 and 27.2 s in others, with no output file present beforehand. With seed mask `111010010100110111` and LCP, two of three runs were slow: 26.7, 19.2 and 25.8 s. Cause unknown. Replacing an existing output file was ruled out: deleting a fresh 12 GB file took about 2 s. Done when: a measurement names where the extra time goes. Log: `bench-logs/mask.log` in the notebook folder.",
+  "title": "`sufr append --write-lcp` on CHM13 takes 6 to 7 s longer in some runs than in others",
+  "body": "PR 16 (`append-merge`) adds `sufr append`, which adds sequences to an existing `.sufr` file. This bug applies only to that branch, because `dev` has no `append`.\n\nTravis timed `append --write-lcp` on CHM13 (3.05 Gbp) plus chrY and chrM, with 32 threads. No output file existed before any run.\n\n| Flags | Wall time, s |\n|---|---|\n| `--write-lcp`, first set | 20.1, 19.6, 20.3 |\n| `--write-lcp`, later sets | 26.1, 27.2 |\n| `--write-lcp -s 111010010100110111` | 26.7, 19.2, 25.8 |\n\nNobody knows where the extra 6 to 7 s goes. Travis ruled out the deletion of an earlier output file: deleting a fresh 12 GB file took about 2 s.\n\nTravis's note of 2026-12-04 describes a possibly related cost in `create`. When its output file already exists, `create` on CHM13 spends about 8 s after its last log line. These append runs had no output file, so the cause may differ.\n\nThe log of these runs is `bench-logs/mask.log`, in the folder that the memory `append-notes-location` names.\n\nDone when a measurement shows where the extra time goes.",
   "type": "bug",
   "status": "open",
   "priority": 2,
@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T09:42:54.504418205Z",
-  "updated_at": "2026-12-04T11:16:52.554924083Z",
+  "updated_at": "2026-12-05T20:32:11.73515548Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,

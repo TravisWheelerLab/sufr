@@ -1,22 +1,22 @@
 {
   "id": "sufr-b96ee1",
-  "title": "Under a seed mask, --write-lcp stores some LCPs one too high when the text holds a byte below $",
-  "body": "`order_runs` in `libsufr/src/build.rs` reads the LCP between two adjacent suffixes with unequal keys off the keys, with `Packing::shared_chars`. A suffix too short to fill its key is padded with rank 0, and `Packing::from_occupancy` gives rank 0 to the smallest byte in the text. That byte is the sentinel `$` unless the text holds a smaller one: a `-D '#'` delimiter, or a space, `!`, `\"` or `#` in non-DNA text. Then padding can equal a real character.\n\nUnder a seed mask, the shorter suffix's `$` can sit on a don't-care position, so its padding meets the other suffix's `#` at the next care position and counts as shared. With `-D '#' -s 11011 --write-lcp`, `GA$` against `GAG#A…` stores 3. The care positions 0, 1, 3 and 4 give 2, and dev at 657e16d stored 2.\n\nOn 2026-11-13, 200 random small FASTA inputs were built with `--write-lcp -n 4` by refactor 453e2d0 and dev 657e16d, and their `list -rsp` output compared:\n\n| flags | inputs that differ |\n|---|---|\n| `-D '#' -s 11011` | 32 |\n| `-D '#' -s 110111` | 32 |\n| `-D '#' -s 1011011` | 76 |\n| `-D '#'` unmasked, or with `-s 1101` or `-s 101` | 0 |\n| default delimiter with `-s 11011`, `-s 110111` or `-s 1011011`, or `-d -s 1011011` | 0 |\n\nOn the input checked by hand, `list -rs` matched dev, so the suffix order was right and only the LCPs differed.\n\n`TypedSuffixArray::subsample` in `libsufr/src/typed.rs` starts a group where the stored LCP falls below the cap, when the file has an LCP array. A value one too high could hide a group boundary, so `count` or `locate` under `-m` on such a file may miss hits. No input has shown that yet.\n\nA code reading says `SuffixArrayBuilder::from_data` on text that does not end in a unique `$` hits the same padding match without a mask. Nothing checks that text.\n\n## Proposal\n\nCap the value at what the shorter suffix holds, as `order_ties` already does for masked ties: masked, the count of care positions that fit before the text ends; unmasked, `n - max(a, b)`. Add a case to `table()` in `libsufr/tests/oracle.rs` with delimiter `#` and a mask of at least four care positions. No case there uses a delimiter below `$` today.",
+  "title": "Under a seed mask, `--write-lcp` stores some LCPs one too high when the text holds a byte below `$`",
+  "body": "The type `Packing` in `libsufr/src/build.rs` packs the start of each suffix into a 64-bit key.\n\n- `Packing::from_occupancy` ranks the bytes that occur in the text in byte order. The smallest byte in the text gets rank 0.\n- Past the end of the text, `Packing::key_at` and `Packing::roll` pad a key with rank 0.\n- `Packing::shared_chars` counts the leading characters two keys share. The function `order_runs` calls it to set the LCP of two adjacent suffixes whose keys differ.\n\nThe sentinel `$` gets rank 0 unless the text holds a smaller byte. Two kinds of input hold one:\n\n- a text built with a delimiter below `$`, as in `-D '#'`. The CLI accepts such a delimiter, although `--help` says the delimiter must not be below `$`.\n- a text built with `--general-alphabet` that holds a byte such as a space, `!`, `\"` or `#`\n\nIn such a text, the padding of a short suffix can equal a real character of a longer suffix. A care position is a position that the seed mask keeps. Under a mask, the `$` of the shorter suffix can fall on a position the mask skips. Its padding then meets a real character of the other suffix at the next care position, and `shared_chars` counts that position as shared. The function `MaskedKeys::order_ties` caps the LCP of two equal keys at the care positions that fit in the shorter suffix. Nothing caps the LCP of two keys that differ.\n\nOn `dev` at `9bff85c`, built with `-t 1 --write-lcp` and read with `sufr list -rsp`:\n\n| Input | Flags | Row | Stored LCP | Right LCP |\n|---|---|---|---|---|\n| `>a ACGTA`, `>b CACGT` | `-D '#' -s 1111011` | `ACGTA#CACGT$` | 5 | 4 |\n| `>a ACGTA`, `>b CACGT` | `-D '%' -s 1111011` | `ACGTA%CACGT$` | 4 | 4 |\n| `>a ACGTA!C`, `>b CACGT` | `--general-alphabet -s 1111011` | `ACGTA!C%CACGT$` | 5 | 4 |\n\nThe row before each of these is `ACGT$`. Care positions 0 to 3 match, and care position 5 lies past the end of `ACGT$`.\n\nThe bucket number hides the bug under a short mask. A bucket number is at least the first 16 bits of a key (`MIN_BUCKET_BITS`), and `shared_chars` compares only keys in one bucket. At 3 bits a character, two suffixes in one bucket already share 5 care positions. A reading of the code says that a mask with 5 or fewer care positions gives the right LCPs on such a text. Two such masks are `11011` and `1011011`. Nobody has tested a text with 4 bits a character, where 4 care positions fill a bucket.\n\nOn 2026-11-13, Jeb built 200 random small FASTA inputs with `--write-lcp -n 4` at the refactor `453e2d0` and at `dev` `657e16d`, and compared their `list -rsp` output:\n\n| Flags | Inputs that differ |\n|---|---|\n| `-D '#' -s 11011` | 32 |\n| `-D '#' -s 110111` | 32 |\n| `-D '#' -s 1011011` | 76 |\n| `-D '#'` unmasked, or with `-s 1101` or `-s 101` | 0 |\n| default delimiter with `-s 11011`, `-s 110111` or `-s 1011011`, or `-d -s 1011011` | 0 |\n\nOn the input Jeb checked by hand, `list -rs` matched `657e16d`, so the suffix order was right and only the LCPs differed.\n\n## Proposal\n\nCap the LCP of two keys that differ at what the shorter suffix holds, as `MaskedKeys::order_ties` does for equal keys. Under a mask, the cap is the count of care positions before the text ends. Without a mask, the cap is `n - max(a, b)`.\n\nAdd a case to `table()` in `libsufr/tests/oracle.rs` with the delimiter `#` and a mask of 6 or more care positions. No case there uses a delimiter below `$` today.\n\n## Open\n\n- `TypedSuffixArray::subsample` in `libsufr/src/typed.rs` starts a group where the stored LCP falls below the cap, when the file has an LCP array. A value one too high could hide a group boundary, so `count` or `locate` under `-m` on such a file may miss hits. No input has shown that yet.\n- A reading of the code says that `SuffixArrayBuilder::from_data` meets the same padding match without a mask. The text must not end in a unique `$`. Nobody has tested that case.",
   "type": "bug",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [],
   "parent": "sufr-dd9802",
   "blocked_by": [],
   "related": [],
-  "assignee": null,
+  "assignee": "Jack Roddy/fd403224",
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-13T20:31:27.553016114Z",
-  "updated_at": "2026-12-05T01:35:21.096879514Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-06T03:03:11.146411274Z",
+  "closed_at": "2026-12-06T03:03:11.146411274Z",
+  "close_reason": "Landed in `1b4faeb` on the local branch `dev-bug-fixes`. Jack signed off on the fix. The `subsample` question under Open stays unchecked.",
+  "resolution": "done",
   "notes": [
     {
       "id": "cab10b7b",
@@ -33,6 +33,14 @@
       "text": "sufr-6d7056 closed with 9c89eae, which split `Alphabet` into `SoftMask` and `SuffixArrayBuilder::with_starts` but gave the sentinel and delimiter no fixed ranks. The cap proposed above is still the smaller fix, and this issue no longer waits on sufr-6d7056.",
       "commit": "9c89eae",
       "branch": "worktree-split-alphabet"
+    },
+    {
+      "id": "467e5559",
+      "at": "2026-12-05T21:08:58.630505894Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed. The new method `KeyScheme::key_chars` gives the number of key characters of a suffix that fall inside the text. The new function `key_lcp` caps `shared_chars` at that number for the later of the two suffixes. Both calls in `order_runs` use `key_lcp`.\n\nThe unmasked case is real. With `-D '$'`, a text with an empty record or with a byte below `$` stored LCPs one too high. Two new cases in `table()` in `libsufr/tests/oracle.rs` fail without the fix.\n\nThe benchmark suite ran at 4 threads and took the median of 5 runs. The normal row was 5% slower, at a median of 0.13 s. Every other row was within 2% of `dev` at `9bff85c`. Nobody checked the `subsample` question under Open. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
     }
   ],
   "stamps": {
@@ -40,6 +48,9 @@
       "commit": "f085e43",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    }
   }
 }

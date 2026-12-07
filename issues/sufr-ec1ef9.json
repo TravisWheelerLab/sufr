@@ -1,0 +1,28 @@
+{
+  "id": "sufr-ec1ef9",
+  "title": "Which findings of the anchors.rs review to fix before a PR?",
+  "body": "`9d80ba9` on `anchor-ties` adds `libsufr/src/anchors.rs`. `UnmaskedKeys` holds an `Option<Anchors>`, and `UnmaskedKeys::order_ties` calls `Anchors::order` before it falls back to `merge_sort`. That hook is the right place. A review on 2026-12-04 found these places where `anchors.rs` does not use what `build.rs` and `lcp.rs` already have:\n\n| Finding | Where | Cost or risk |\n|---|---|---|\n| `common` is a scalar LCP that reads 8 bytes at a time. `lcp::lcp` does the same with AVX2 or NEON. | `anchors.rs` | The LCP walks in setup and in `order` use the slower copy. |\n| Without `--write-lcp`, `order` leaves `lcp` untouched. The doc of `KeyScheme::order_ties` says it gives every LCP. | `Anchors::new` takes `write_lcp` | No effect today, because `build` writes `lcp` only with `--write-lcp`. The trait doc no longer holds. |\n| `UnmaskedKeys` is a struct literal plus 15 lines of setup and logging inside `construct`. `MaskedKeys` has a constructor. | `construct` | When `Anchors::new` returns `None` on an overflow, the build drops anchors with no log line. |\n| `PARALLEL` (65,536) and three hand-written branches between `par_iter` and `iter`. `build.rs` uses `PAR_GRAIN_SIZE` (8,192) and `with_min_len`. | `Anchors::order` | Two thresholds for one kind of decision, with nothing tying them together. |\n| Seven tuning constants: window 16, spacing 128, far 4,096, `LONG_RUN` 64, `SHORT_RUN` 8, `MOST_FAR` 1,024, `PARALLEL` 65,536. | `anchors.rs` | The commit message times the whole feature, not any one constant. |\n| `anchor_bits` hashes every byte, and `long_runs` probes every 32nd byte. The project CLAUDE.md asks that work on every byte rides an existing pass such as `normalize`, or is named as a cost. | `Anchors::with_sampling` | Two passes over the text that no proposal named. |\n| The xorshift `Random` exists in `typed.rs`, in the unit tests of `anchors.rs` and in `libsufr/tests/anchors.rs`. | tests | Three copies of one helper. |\n\n## Open\n\n- Which findings to fix before a PR, and which to leave as they are.\n- Whether any case in `libsufr/tests/oracle.rs` reaches the run-length path, with runs of 64 or more. Nobody checked.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-05T19:42:31.600332046Z",
+  "updated_at": "2026-12-05T19:42:31.600332046Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "5736af8",
+      "branch": "anchor-ties"
+    },
+    "closed": null
+  }
+}

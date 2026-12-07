@@ -1,0 +1,40 @@
+{
+  "id": "sufr-d7c8ee",
+  "title": "`sufr create` accepts a sequence delimiter that sorts below `$` or occurs in a sequence",
+  "body": "`SuffixArrayBuilder::from_sequence_file` in `libsufr/src/build.rs` joins the sequences of a FASTA file with a delimiter byte. Its doc comment states two rules for the delimiter:\n\n- The delimiter must not occur in any sequence.\n- The delimiter must not sort below the sentinel `$`.\n\nThe help text of `sufr create -D` states the same two rules. Neither the builder nor the CLI checks either rule. On `dev` at `9bff85c`, with the input `>a ACGTA` and `>b CACGT`:\n\n| Flags | Exit status | Effect |\n|---|---|---|\n| `-D '#'` | 0 | `#` sorts below `$`. Under a seed mask, `--write-lcp` then stores wrong LCPs (`sufr-b96ee1`). |\n| `-D 'A'` | 0 | The text becomes `ACGTAACACGT$`, so the two sequences join into one string. |\n\nWithout `--general-alphabet`, the alphabet check in `SuffixArrayBuilder::construct` admits the delimiter, because `allowed_table` adds it to the allowed bytes. With `--general-alphabet`, the alphabet check does not run.\n\nThe CLI converts the `char` from `-D` to a byte with `as u8`. A delimiter outside ASCII therefore becomes the low byte of its code point.\n\n## Proposal\n\n- `construct` returns an error when the delimiter sorts below `$`.\n- `construct` returns an error when the delimiter occurs in a sequence. The check compares the delimiter's count in `normalized.after` with the number of sequences less one. `normalize` already counts every byte of the text, so the check adds no pass over the text.\n- The CLI refuses a `-D` value outside ASCII.\n\n## Open\n\n- Does the error take a new `BuildError` variant, or an existing one? `BuildError` is `#[non_exhaustive]`, so a new variant does not break callers.\n- A `TODO` in `from_sequence_file` asks whether the delimiter must also sort below every byte of the sequences. This issue does not settle that question.",
+  "type": "bug",
+  "status": "closed",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": "Jack Roddy/fd403224",
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-05T20:35:36.271698809Z",
+  "updated_at": "2026-12-06T03:03:11.134782898Z",
+  "closed_at": "2026-12-06T03:03:11.134782898Z",
+  "close_reason": "Landed in `55c2e97` on the local branch `dev-bug-fixes`. Jack signed off on the fix. The replacement byte of `--soft-mask` is still unchecked, as the note says.",
+  "resolution": "done",
+  "notes": [
+    {
+      "id": "688cb157",
+      "at": "2026-12-05T21:08:58.616972247Z",
+      "author": "Jack Roddy/fd403224",
+      "text": "Fixed on the local branch `dev-bug-fixes`, staged and not committed.\n\n- `construct` refuses a delimiter below `$` with `BuildError::DelimiterBelowSentinel`, before `normalize` runs.\n- `construct` refuses a delimiter that occurs in a sequence with `BuildError::DelimiterInSequence`. The check reads the counts that `normalize` returns.\n- The CLI refuses a `-D` value outside ASCII with exit status 2.\n- `-D '$'` stays allowed.\n- The fix removes the oracle case of input 3 with `-D N`, because input 3 holds `N` in a sequence.\n\nOpen: `--soft-mask` accepts a replacement byte below `$`, and no code checks it. The fix waits for Jack to review it.",
+      "commit": "9bff85c",
+      "branch": "dev-bug-fixes"
+    }
+  ],
+  "stamps": {
+    "created": {
+      "commit": "9bff85c",
+      "branch": "dev"
+    },
+    "closed": {
+      "commit": "2159cbb",
+      "branch": "dev-bug-fixes"
+    }
+  }
+}
