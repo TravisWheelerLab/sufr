@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-07T12:15:39.521721545Z",
+  "updated_at": "2026-12-07T18:58:49.611722656Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -65,6 +65,14 @@
       "text": "2026-12-07: added SuffixArrayBuilder::from_sequences (name, bytes pairs; joins with delimiter, adds '$'), commit d0de50a pushed to #25. 165 tests pass release+debug. PR title/body edit pending (classifier refused gh pr edit); new body in notebook in-memory-pr-body-2026-12-07.md.",
       "commit": "d0de50a",
       "branch": "in-memory-build"
+    },
+    {
+      "id": "f6fe9ac3",
+      "at": "2026-12-07T18:58:49.611720401Z",
+      "author": "Jeb Rosen/d78d2123",
+      "text": "An alternative layout for the output code in `build` is on the local branch `in-memory-build-methods` at 92c262c, one commit on top of d0de50a. It is not pushed. The five inline matches on `Output`, `Sink` and `Place` in `build` became methods on those enums: `Output::open`, `Place::write`, `Sink::set_lcp`, `Sink::finish`. `Output::Memory` holds its LCP vector as an `Option`, so `Rest::place` lost its `with_lcp` flag. `build` went from 308 lines to 241 (247 on `dev`), and `build.rs` grew by 43 lines. The 165 tests pass in release, with no new clippy warnings.\n\nA trait in place of the enums loses: there are two cases and one consumer, and the per-bucket `Place` borrows a slice, which a trait would need a generic associated type to express.\n\nFolding `Sink` into `Output` is on `in-memory-build-one-output` at 818c4eb, on top of 92c262c. It saves 3 lines and one type, but the file is created before the input is checked, so a build to a path it cannot create reports that error ahead of a refused input. I would leave it out.",
+      "commit": "92c262c",
+      "branch": "in-memory-build-methods"
     }
   ],
   "stamps": {
