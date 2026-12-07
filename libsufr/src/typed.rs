@@ -38,7 +38,7 @@ pub enum SourceKind {
 /// suffix array in `S`.
 #[derive(Debug)]
 pub struct TypedSuffixArray<W: Int, T: Source<u8>, S: Source<W>> {
-    /// The _.sufr_ file.
+    /// The _.sufr_ file, or an empty path for an array built in memory.
     path: PathBuf,
 
     /// The file's header.
@@ -48,10 +48,8 @@ pub struct TypedSuffixArray<W: Int, T: Source<u8>, S: Source<W>> {
 
     suffixes: S,
 
-    /// The LCP array, if the file has one.
-    //
-    // always on disk: no search reads it, and no mode loads it
-    pub(crate) lcps: Option<DiskSource<W>>,
+    /// The LCP array, if there is one.
+    pub(crate) lcps: Option<Lcps<W>>,
 
     /// The suffixes a search runs over instead of the whole array, when
     /// `max_query_len` is shorter than the sort.
@@ -59,6 +57,29 @@ pub struct TypedSuffixArray<W: Int, T: Source<u8>, S: Source<W>> {
 
     /// The number of query characters a search compares, or 0 for all.
     pub(crate) max_query_len: usize,
+}
+
+/// The LCP array of a [`TypedSuffixArray`].
+//
+// an enum, not a third Source parameter: no search reads the LCP
+// array, so there is no inner loop to compile for each kind
+#[derive(Debug)]
+pub(crate) enum Lcps<W> {
+    /// In the file. No mode of opening a file loads its LCP array.
+    Disk(DiskSource<W>),
+
+    /// In memory, for an array that was built there.
+    Memory(MemorySource<W>),
+}
+
+impl<W: Int> Lcps<W> {
+    /// The values in `range`, borrowed when they are in memory.
+    fn range(&self, range: Range<usize>) -> io::Result<Cow<'_, [W]>> {
+        match self {
+            Lcps::Disk(lcps) => lcps.range(range),
+            Lcps::Memory(lcps) => lcps.range(range),
+        }
+    }
 }
 
 /// The first suffix of each group sharing a `max_query_len` prefix,
@@ -73,6 +94,27 @@ impl<W: Int> Subsample<W> {
     #[cfg(test)]
     pub(crate) fn pair(self) -> (Vec<W>, Vec<W>) {
         (self.suffixes, self.ranks)
+    }
+}
+
+impl<W: Int> TypedSuffixArray<W, MemorySource<u8>, MemorySource<W>> {
+    /// A suffix array that a build kept in memory, with no file behind
+    /// it. A search compares whole queries.
+    pub(crate) fn in_memory(
+        header: Header,
+        text: Vec<u8>,
+        suffixes: Vec<W>,
+        lcps: Option<Vec<W>>,
+    ) -> Self {
+        TypedSuffixArray {
+            path: PathBuf::new(),
+            header,
+            text: MemorySource(text),
+            suffixes: MemorySource(suffixes),
+            lcps: lcps.map(|lcps| Lcps::Memory(MemorySource(lcps))),
+            subsample: None,
+            max_query_len: 0,
+        }
     }
 }
 
@@ -106,10 +148,10 @@ impl<W: Int, T: Source<u8>, S: Source<W>> TypedSuffixArray<W, T, S> {
             S::open(path, header.suffix_array_pos as u64, header.num_suffixes)
                 .map_err(open_error)?;
         let lcps = match header.lcp_pos {
-            Some(lcp_pos) => Some(
+            Some(lcp_pos) => Some(Lcps::Disk(
                 DiskSource::open(path, lcp_pos as u64, header.num_suffixes)
                     .map_err(open_error)?,
-            ),
+            )),
             None => None,
         };
 

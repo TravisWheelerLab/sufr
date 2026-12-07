@@ -1,8 +1,9 @@
 use crate::{
-    error::{show_counts, BuildError},
+    error::{show_byte, show_counts, BuildError},
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
+    SuffixArray,
 };
 use libsail::{format::Format, index::Framed};
 use log::{info, warn};
@@ -42,10 +43,24 @@ const STOP_CODE: u8 = b'*';
 /// bytes of the text.
 const RARE_ONE_IN: u64 = 1_000_000;
 
-/// Configuration and construction of a _.sufr_ file.
+/// Configuration and construction of a suffix array.
 ///
-/// Start from a sequence file with [`SuffixArrayBuilder::from_sequence_file`],
-/// set options, then write the file with [`SuffixArrayBuilder::build_to_file`].
+/// A build takes its sequences in one of three forms:
+///
+/// - a FASTA file, with [`SuffixArrayBuilder::from_sequence_file`]
+/// - sequences in memory, with [`SuffixArrayBuilder::from_sequences`]
+/// - a text in memory that already holds the delimiters and the sentinel,
+///   with [`SuffixArrayBuilder::from_data`]
+///
+/// It puts the suffix array in one of two places:
+///
+/// - a _.sufr_ file, with [`SuffixArrayBuilder::build_to_file`]
+/// - memory, as a [`SuffixArray`], with
+///   [`SuffixArrayBuilder::build_in_memory`]
+///
+/// The two choices are independent. Sequences in memory can be written
+/// to a file, and a FASTA file can be indexed in memory. Set options
+/// between the two calls.
 pub struct SuffixArrayBuilder {
     text: Vec<u8>,
     sequences: Vec<(usize, String)>,
@@ -101,22 +116,87 @@ impl SuffixArrayBuilder {
         Ok(Self::new(data.seq, sequences))
     }
 
-    /// A builder for `text`, whose `sequences` are given by start position
-    /// and name, with a delimiter between each two that follows the rules
-    /// of [`SuffixArrayBuilder::from_sequence_file`].
+    /// A builder for a `text` already in memory, whose `sequences` are
+    /// given by start position and name.
     ///
-    /// `text` must end in the sentinel `$`, and `sequences` must be sorted
-    /// by start with the first at 0. Neither is checked, and a text that
-    /// breaks either can give a wrong file rather than an error.
-    #[cfg(feature = "unstable")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "unstable")))]
+    /// - `text` must end in the sentinel `$`.
+    /// - `sequences` must hold at least one sequence. They must be sorted
+    ///   by start, and the first must start at 0.
+    /// - Between each two sequences the text must hold one delimiter
+    ///   byte, the same byte each time. It follows the rules of
+    ///   [`SuffixArrayBuilder::from_sequence_file`]: `%` suits biological
+    ///   sequence.
+    ///
+    /// A build returns [`BuildError::Data`] for a text that breaks one of
+    /// these rules.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libsufr::SuffixArrayBuilder;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// // two sequences, joined by '%' and ended by '$'
+    /// let text = b"ACGTNNACGT%GGATC$".to_vec();
+    /// let sequences = vec![(0, "first".to_string()), (11, "second".to_string())];
+    /// let suffix_array = SuffixArrayBuilder::from_data(text, sequences)
+    ///     .build_in_memory()?;
+    ///
+    /// assert_eq!(suffix_array.search(b"ACGT")?.suffixes()?, [6, 0]);
+    /// assert_eq!(suffix_array.search(b"GGATC")?.suffixes()?, [11]);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn from_data(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {
         Self::new(text, sequences)
     }
 
+    /// A builder for sequences in memory, each given by name and bytes.
+    /// It joins them with `sequence_delimiter` and ends the text with the
+    /// sentinel `$`, as [`Self::from_sequence_file`] does with the records
+    /// of a FASTA file. The delimiter follows the rules given there.
+    ///
+    /// A build returns [`BuildError::Data`] when no sequence is given.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libsufr::SuffixArrayBuilder;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let sequences = [("first", "ACGTNNACGT"), ("second", "GGATC")];
+    /// let suffix_array = SuffixArrayBuilder::from_sequences(sequences, b'%')
+    ///     .build_in_memory()?;
+    ///
+    /// // the text is "ACGTNNACGT%GGATC$"
+    /// assert_eq!(suffix_array.search(b"ACGT")?.suffixes()?, [6, 0]);
+    /// assert_eq!(suffix_array.search(b"GGATC")?.suffixes()?, [11]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn from_sequences<N, S>(
+        sequences: impl IntoIterator<Item = (N, S)>,
+        sequence_delimiter: u8,
+    ) -> Self
+    where
+        N: Into<String>,
+        S: AsRef<[u8]>,
+    {
+        let mut text = Vec::new();
+        let mut starts = Vec::new();
+        for (name, sequence) in sequences {
+            if !starts.is_empty() {
+                text.push(sequence_delimiter);
+            }
+            starts.push((text.len(), name.into()));
+            text.extend_from_slice(sequence.as_ref());
+        }
+        text.push(SENTINEL_CHARACTER);
+        Self::new(text, starts)
+    }
+
     pub(crate) fn new(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {
-        // TODO: validate text and sequences?
-        // - sequences should be sorted, first starting at 0, length < text.len(), no duplicates. If empty, default?
+        // a build checks the text and the sequences: see check_data
         Self {
             text,
             sequences,
@@ -208,18 +288,78 @@ impl SuffixArrayBuilder {
     /// Build the suffix array and write it to `path`.
     pub fn build_to_file(self, path: impl AsRef<Path>) -> Result<(), BuildError> {
         let path = path.as_ref();
-        let fits_u32 = (self.text.len() as u64) < u32::MAX as u64 && !self.force_64bit;
-        if fits_u32 {
-            self.construct::<u32>(path)
+        if self.fits_u32() {
+            self.construct::<u32>(Output::File(path))?;
         } else {
-            self.construct::<u64>(path)
+            self.construct::<u64>(Output::File(path))?;
+        }
+        Ok(())
+    }
+
+    /// Build the suffix array and keep it in memory, with the text and,
+    /// under [`Self::with_write_lcp`], the LCP array. No file is written.
+    ///
+    /// The [`SuffixArray`] takes the same queries as one opened from a
+    /// _.sufr_ file. It holds the text, and 4 bytes for each suffix, or 8
+    /// when the text is 4 GiB or longer. An LCP array takes as much
+    /// again. While the build runs, the sort also holds its buffers, and
+    /// [`Self::with_memory_budget`] sets their size.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libsufr::SuffixArrayBuilder;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let suffix_array = SuffixArrayBuilder::from_sequence_file("genome.fa", b'%')?
+    ///     .with_write_lcp(true)
+    ///     .build_in_memory()?;
+    ///
+    /// let hits = suffix_array.search(b"GATTACA")?;
+    /// println!("{} hits, at {:?}", hits.count(), hits.suffixes()?);
+    ///
+    /// let ranks = 0..suffix_array.header().num_suffixes;
+    /// let suffixes = suffix_array.suffixes(ranks.clone())?;
+    /// let lcps = suffix_array.lcps(ranks)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn build_in_memory(self) -> Result<SuffixArray, BuildError> {
+        if self.fits_u32() {
+            self.in_memory::<u32>()
+        } else {
+            self.in_memory::<u64>()
         }
     }
 
+    /// Whether a suffix and an LCP each fit 4 bytes.
+    fn fits_u32(&self) -> bool {
+        (self.text.len() as u64) < u32::MAX as u64 && !self.force_64bit
+    }
+
+    /// Build the suffix array with `W` per suffix and LCP and keep it in
+    /// memory.
+    fn in_memory<W: Int>(self) -> Result<SuffixArray, BuildError> {
+        let write_lcp = self.write_lcp;
+        let (mut suffixes, mut lcps) = (vec![], vec![]);
+        let output = Output::Memory {
+            suffixes: &mut suffixes,
+            lcps: &mut lcps,
+        };
+        let (header, text) = self.construct::<W>(output)?;
+        let lcps = write_lcp.then_some(lcps);
+        Ok(SuffixArray::in_memory(header, text, suffixes, lcps))
+    }
+
     /// Build the suffix array of the text with `W` per suffix and LCP and
-    /// write it to `path`.
-    fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
+    /// put it in `output`. The header and the text, as the build rewrote
+    /// it, are returned.
+    fn construct<W: Int>(
+        mut self,
+        output: Output<'_, W>,
+    ) -> Result<(Header, Vec<u8>), BuildError> {
         let mut text = mem::take(&mut self.text);
+        check_data(&text, &self.sequences)?;
         let delimiter = delimiter(&text, &self.sequences);
         if let Some(delimiter) = delimiter.filter(|&b| b < SENTINEL_CHARACTER) {
             return Err(BuildError::DelimiterBelowSentinel { delimiter });
@@ -234,7 +374,8 @@ impl SuffixArrayBuilder {
             Some(allowed_table(&codes, delimiter))
         };
         let normalized = normalize(&mut text, self.soft_mask, allowed.as_ref());
-        let text = text.as_slice();
+        let owned = text;
+        let text = owned.as_slice();
         if let (Some(allowed), Some(at)) = (&allowed, normalized.first_refused) {
             let (record, position) = record_at(&self.sequences, at);
             return Err(BuildError::Alphabet {
@@ -250,8 +391,8 @@ impl SuffixArrayBuilder {
             let joined = text[self.sequences[1].0 - 1];
             let expected = self.sequences.len() as u64 - 1
                 + u64::from(joined == SENTINEL_CHARACTER);
-            // a text from from_data can break its contract
-            // and hold fewer delimiters than expected
+            // check_data found a delimiter before each sequence
+            // but the first, so the count is at least `expected`
             let count = counts[joined as usize].saturating_sub(expected);
             if count > 0 {
                 return Err(BuildError::DelimiterInSequence {
@@ -268,27 +409,36 @@ impl SuffixArrayBuilder {
             counts.map(|count| count > 0),
             bucket_bits(text.len()),
         );
-        match &self.seed_mask {
-            None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
+        let header = match &self.seed_mask {
+            None => {
+                self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, output)?
+            }
             Some(mask) => {
                 let scheme = MaskedKeys::new(packing, mask)?;
-                self.build::<W, _>(text, &keep, &scheme, path)
+                self.build::<W, _>(text, &keep, &scheme, output)?
             }
-        }
+        };
+        Ok((header, owned))
     }
 
     /// Build the suffix array of `text` with the keys of `scheme` and
-    /// write it to `path`.
+    /// put it in `output`. The header is returned.
     fn build<W: Int, S: KeyScheme>(
         self,
         text: &[u8],
         keep: &[bool; 256],
         scheme: &S,
-        path: &Path,
-    ) -> Result<(), BuildError> {
+        output: Output<'_, W>,
+    ) -> Result<Header, BuildError> {
         let packing = scheme.packing();
+        // a build in memory makes no I/O error, so its empty path is
+        // never shown
+        let output_path = match &output {
+            Output::File(path) => path.to_path_buf(),
+            Output::Memory { .. } => PathBuf::new(),
+        };
         let output_error = |source| BuildError::Io {
-            path: path.to_path_buf(),
+            path: output_path.clone(),
             source,
         };
         let bmi2 = has_bmi2();
@@ -382,9 +532,27 @@ impl SuffixArrayBuilder {
         header.set_positions(self.write_lcp);
 
         let now = Instant::now();
-        let partial = Partial::new(path);
-        let file = File::create(&partial.path).map_err(output_error)?;
-        write_all_at(&file, text, header.text_pos as u64).map_err(output_error)?;
+        let mut sink = match output {
+            Output::File(path) => {
+                let partial = Partial::new(path);
+                let file = File::create(&partial.path).map_err(output_error)?;
+                write_all_at(&file, text, header.text_pos as u64)
+                    .map_err(output_error)?;
+                Sink::File {
+                    path,
+                    partial,
+                    file,
+                }
+            }
+            Output::Memory { suffixes, lcps } => {
+                *suffixes = vec![W::default(); num_suffixes];
+                if self.write_lcp {
+                    *lcps = vec![W::default(); num_suffixes];
+                }
+                Sink::Memory { suffixes, lcps }
+            }
+        };
+        let mut rest = sink.rest();
 
         // ---
 
@@ -409,7 +577,11 @@ impl SuffixArrayBuilder {
             let count = partition.len();
             let lo = buckets[first];
             let width = buckets[partition.end - 1] + 1 - lo;
-            let slots = buffer.slots(ranges[partition].iter().map(Range::len));
+            let slots = buffer.slots(ranges[partition.clone()].iter().map(Range::len));
+            let places: Vec<Place<'_, W>> = ranges[partition]
+                .iter()
+                .map(|range| rest.place(range.len(), self.write_lcp))
+                .collect();
 
             // for_each_init allocates the buffers once for
             // each rayon job. a job can hold many chunks.
@@ -466,24 +638,41 @@ impl SuffixArrayBuilder {
             let lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
             let sorted = gathered
                 .into_par_iter()
+                .zip(places)
                 .enumerate()
-                .map(|(i, (suffixes, keys))| -> io::Result<(usize, usize)> {
-                    let range = &ranges[first + i];
-                    let len = suffixes.len();
-                    let (sa, lcp) =
-                        sort_bucket(text, scheme, suffixes, keys, &lcp_cache);
+                .map(
+                    |(i, ((suffixes, keys), place))| -> io::Result<(usize, usize)> {
+                        let range = &ranges[first + i];
+                        let len = suffixes.len();
+                        let (sa, lcp) =
+                            sort_bucket(text, scheme, suffixes, keys, &lcp_cache);
 
-                    let offset = range.start * mem::size_of::<W>();
-                    write_all_at(
-                        &file,
-                        as_bytes(&sa),
-                        (header.suffix_array_pos + offset) as u64,
-                    )?;
-                    if let Some(lcp_pos) = header.lcp_pos {
-                        write_all_at(&file, as_bytes(&lcp), (lcp_pos + offset) as u64)?;
-                    }
-                    Ok((sa[0].to_usize(), sa[len - 1].to_usize()))
-                })
+                        match place {
+                            Place::File(file) => {
+                                let offset = range.start * mem::size_of::<W>();
+                                write_all_at(
+                                    file,
+                                    as_bytes(&sa),
+                                    (header.suffix_array_pos + offset) as u64,
+                                )?;
+                                if let Some(lcp_pos) = header.lcp_pos {
+                                    write_all_at(
+                                        file,
+                                        as_bytes(&lcp),
+                                        (lcp_pos + offset) as u64,
+                                    )?;
+                                }
+                            }
+                            Place::Memory { suffixes, lcps } => {
+                                suffixes.copy_from_slice(&sa);
+                                if let Some(lcps) = lcps {
+                                    lcps.copy_from_slice(&lcp);
+                                }
+                            }
+                        }
+                        Ok((sa[0].to_usize(), sa[len - 1].to_usize()))
+                    },
+                )
                 .collect::<io::Result<Vec<_>>>()
                 .map_err(output_error)?;
 
@@ -511,21 +700,121 @@ impl SuffixArrayBuilder {
                 })
                 .collect();
             for (range, first_lcp) in ranges.iter().skip(1).zip(first_lcps) {
-                let at = lcp_pos + range.start * mem::size_of::<W>();
-                write_all_at(&file, as_bytes(&[first_lcp]), at as u64)
-                    .map_err(output_error)?;
+                match &mut sink {
+                    Sink::File { file, .. } => {
+                        let at = lcp_pos + range.start * mem::size_of::<W>();
+                        write_all_at(file, as_bytes(&[first_lcp]), at as u64)
+                            .map_err(output_error)?;
+                    }
+                    Sink::Memory { lcps, .. } => lcps[range.start] = first_lcp,
+                }
             }
         }
 
-        header.write(&file).map_err(output_error)?;
-        partial.rename_to(path).map_err(output_error)?;
-        info!(
-            "Wrote suffix array to '{}' in {:?}",
-            path.display(),
-            now.elapsed()
-        );
-        Ok(())
+        match sink {
+            Sink::File {
+                path,
+                partial,
+                file,
+            } => {
+                header.write(&file).map_err(output_error)?;
+                partial.rename_to(path).map_err(output_error)?;
+                info!(
+                    "Wrote suffix array to '{}' in {:?}",
+                    path.display(),
+                    now.elapsed()
+                );
+            }
+            Sink::Memory { .. } => {
+                info!("Built suffix array in memory in {:?}", now.elapsed());
+            }
+        }
+        Ok(header)
     }
+}
+
+/// Where a build is asked to put the suffix array and the LCP array.
+enum Output<'a, W> {
+    /// A _.sufr_ file at this path, with the header and the text.
+    File(&'a Path),
+
+    /// These vectors. `lcps` stays empty unless the build makes an LCP
+    /// array.
+    Memory {
+        suffixes: &'a mut Vec<W>,
+        lcps: &'a mut Vec<W>,
+    },
+}
+
+/// An [`Output`] made ready for the buckets: the file created and its
+/// text written, or the vectors at their full length.
+enum Sink<'a, W> {
+    File {
+        path: &'a Path,
+        partial: Partial,
+        file: File,
+    },
+    Memory {
+        suffixes: &'a mut Vec<W>,
+        lcps: &'a mut Vec<W>,
+    },
+}
+
+impl<W> Sink<'_, W> {
+    /// The whole of the sink, with no bucket placed yet.
+    fn rest(&mut self) -> Rest<'_, W> {
+        match self {
+            Sink::File { file, .. } => Rest::File(file),
+            Sink::Memory { suffixes, lcps } => Rest::Memory {
+                suffixes: suffixes.as_mut_slice(),
+                lcps: lcps.as_mut_slice(),
+            },
+        }
+    }
+}
+
+/// The part of a [`Sink`] that the buckets not yet placed will fill.
+/// Buckets are placed in the order of their ranks.
+enum Rest<'a, W> {
+    File(&'a File),
+    Memory {
+        suffixes: &'a mut [W],
+        lcps: &'a mut [W],
+    },
+}
+
+impl<'a, W> Rest<'a, W> {
+    /// The place of the next bucket, which holds `len` suffixes.
+    ///
+    /// # Panics
+    ///
+    /// If the buckets placed hold more suffixes than the sink.
+    fn place(&mut self, len: usize, with_lcp: bool) -> Place<'a, W> {
+        match self {
+            Rest::File(file) => Place::File(file),
+            Rest::Memory { suffixes, lcps } => Place::Memory {
+                suffixes: take_front(suffixes, len),
+                lcps: with_lcp.then(|| take_front(lcps, len)),
+            },
+        }
+    }
+}
+
+/// Where one bucket's suffixes and LCPs go: the file, which the bucket
+/// writes at the offset of its rank, or its own stretch of the vectors.
+enum Place<'a, W> {
+    File(&'a File),
+    Memory {
+        suffixes: &'a mut [W],
+        lcps: Option<&'a mut [W]>,
+    },
+}
+
+/// Cut the first `len` values off `rest` and return them.
+fn take_front<'a, W>(rest: &mut &'a mut [W], len: usize) -> &'a mut [W] {
+    let (front, back) = mem::take(rest).split_at_mut(len);
+    *rest = back;
+    front
 }
 
 /// The file in the output's directory that a build writes, then renames to
@@ -664,6 +953,52 @@ fn present(counts: &[u64; 256], wanted: impl Fn(u8) -> bool) -> Vec<(u8, u64)> {
         .map(|b| (b, counts[b as usize]))
         .filter(|&(b, count)| count > 0 && wanted(b))
         .collect()
+}
+
+/// Check the rules of [`SuffixArrayBuilder::from_data`]. A text read by
+/// [`SuffixArrayBuilder::from_sequence_file`] follows them already.
+fn check_data(text: &[u8], sequences: &[(usize, String)]) -> Result<(), BuildError> {
+    let broken = |reason: String| Err(BuildError::Data { reason });
+    if text.last() != Some(&SENTINEL_CHARACTER) {
+        return broken("the text does not end in the sentinel '$'".to_string());
+    }
+    match sequences.first() {
+        None => return broken("no sequence is given".to_string()),
+        Some((0, _)) => {}
+        Some((start, name)) => {
+            return broken(format!(
+                "the first sequence, '{name}', starts at {start}, not at 0"
+            ));
+        }
+    }
+    let delimiter = delimiter(text, sequences);
+    for pair in sequences.windows(2) {
+        let ((before, _), (start, name)) = (&pair[0], &pair[1]);
+        if start <= before {
+            return broken(format!(
+                "sequence '{name}' starts at {start}, which is not after \
+                 the start of the sequence before it, {before}"
+            ));
+        }
+        if *start >= text.len() {
+            return broken(format!(
+                "sequence '{name}' starts at {start}, past the end of the \
+                 text, which holds {} bytes",
+                text.len()
+            ));
+        }
+        let joined = text[start - 1];
+        if Some(joined) != delimiter {
+            return broken(format!(
+                "the byte before sequence '{name}' is {}, and the byte \
+                 before the second sequence is {}; one delimiter must \
+                 join all the sequences",
+                show_byte(joined),
+                delimiter.map_or_else(String::new, show_byte)
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The byte between the first two sequences of `text`, if it has two.

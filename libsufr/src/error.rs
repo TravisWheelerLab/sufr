@@ -66,6 +66,13 @@ pub enum BuildError {
         /// The number of times it occurs in the sequences.
         count: u64,
     },
+
+    /// The text and the sequences given to
+    /// [`crate::SuffixArrayBuilder::from_data`] break one of its rules.
+    Data {
+        /// The rule that is broken.
+        reason: String,
+    },
 }
 
 impl Display for BuildError {
@@ -129,6 +136,9 @@ impl Display for BuildError {
                     show_byte(*delimiter)
                 )
             }
+            BuildError::Data { reason } => {
+                write!(f, "the text and its sequences cannot be indexed: {reason}")
+            }
         }
     }
 }
@@ -141,7 +151,8 @@ impl Error for BuildError {
             BuildError::MaskLength { .. }
             | BuildError::Alphabet { .. }
             | BuildError::DelimiterBelowSentinel { .. }
-            | BuildError::DelimiterInSequence { .. } => None,
+            | BuildError::DelimiterInSequence { .. }
+            | BuildError::Data { .. } => None,
         }
     }
 }
@@ -157,7 +168,7 @@ pub(crate) fn show_counts(characters: &[(u8, u64)]) -> String {
 }
 
 /// `b` as text: printable ASCII in quotes, any other byte in hex.
-fn show_byte(b: u8) -> String {
+pub(crate) fn show_byte(b: u8) -> String {
     if b.is_ascii_graphic() || b == b' ' {
         format!("'{}'", b as char)
     } else {
