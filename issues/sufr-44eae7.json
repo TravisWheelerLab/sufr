@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-07T03:43:36.337411561Z",
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-07T03:37:16.594299098Z",
+  "updated_at": "2026-12-07T11:41:31.909415801Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -231,6 +231,14 @@
       "at": "2026-12-07T03:28:36.380960122Z",
       "author": "Travis/a4ae5d97",
       "text": "Handoff files rewritten 2026-12-06 afternoon in ~/notebook/2026/11-28-sufr-analysis: HANDOFF.md (both PRs, plan), NOTES-anchors.md, NOTES-anchors.for_agent.md (now also covers #25), TRAPS.md (45 entries), TODO.md.",
+      "commit": "0be1ac0",
+      "branch": "anchor-ties"
+    },
+    {
+      "id": "5f890914",
+      "at": "2026-12-07T11:41:31.909408105Z",
+      "author": "Travis/a4ae5d97",
+      "text": "## --write-lcp loss on hg38 --dna (2026-12-07)\nperf at 499 Hz, hg38 --dna -t 32: total CPU equal for 0.9.0 and anchors (677 vs 679 s with LCP). The loss is wall time:\n- prep 1.5 s -> 2.0 s with LCP; 0.28 s of that is two serial permutation inversions (by_rank, values scatter), Kasai walk 0.15 s.\n- sort phase: anchors cut 2.0 s without LCP, ~0 with LCP. A build that computes LCPs but skips writing them puts ~1.3 s on the LCP pass in Anchors::order (common() to anchor+window, then RangeMin). Why CPU +25 s turns into 1.3 s wall is inferred (runs <= 65,536 on one thread), not shown.\n- Prototype parallelizing before/by_rank/values (AtomicU32, ~35 lines): /data/sufr-bench/tieproto/proto-lcp, diff lcpstats/prof.proto-prep.diff. Tests pass, outputs identical to 0.9.0, prep 2.0 -> 1.6 s. Wall medians on a loaded machine (load 15-37): 0.9.0 23.8, anchors 26.3, proto 25.9.\n- Untried: compare only d bytes (not d+window) when distances are equal; LCPs from the sort itself.\nLogs: notebook lcpstats/prof.*",
       "commit": "0be1ac0",
       "branch": "anchor-ties"
     }
