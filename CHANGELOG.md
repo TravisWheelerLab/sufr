@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `SuffixArrayBuilder::build_in_memory` keeps the suffix array in
+  memory and writes no file. It returns a `SuffixArray` that holds the
+  text, the suffix array and, with `with_write_lcp`, the LCP array. It
+  takes the same queries as a `SuffixArray` opened from a _.sufr_ file.
+  It works after `from_sequence_file` or `from_data`.
+- `BuildError::Data`, for a text and sequences that break the rules of
+  `SuffixArrayBuilder::from_data`.
+
+### Changed
+
+- `SuffixArrayBuilder::from_data` no longer needs the `unstable`
+  feature, so a build can read a text in memory in place of a FASTA
+  file. It works with `build_to_file` or `build_in_memory`.
+- A build now checks what `from_data` was given: the text ends in `$`,
+  the sequences are sorted and start at 0, and one delimiter byte joins
+  them. It returns `BuildError::Data` otherwise. The documentation of
+  0.9.0 warned that such a text could give a wrong file rather than an
+  error.
+
 ## 0.9.0 - 2026-12-05
 
 sufr `0.9.0` builds large genomes faster and checks its input more

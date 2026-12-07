@@ -13,6 +13,13 @@
 //! read one. A file holds 32-bit or 64-bit values depending on the length
 //! of its text, and [SuffixArray] reads either.
 //!
+//! A build reads its sequences from a FASTA file
+//! ([SuffixArrayBuilder::from_sequence_file]) or from a text in memory
+//! ([SuffixArrayBuilder::from_data]). It writes the suffix array to a
+//! _.sufr_ file ([SuffixArrayBuilder::build_to_file]), or keeps it in
+//! memory and returns the [SuffixArray] ([SuffixArrayBuilder::build_in_memory]).
+//! Either input works with either output.
+//!
 //! ## Authors
 //! * Ken Youens-Clark <kyclark@gmail.com>
 //! * Jack Roddy <jroddy@arizona.edu>
@@ -90,13 +97,28 @@ use rayon::prelude::*;
 use std::{borrow::Cow, ops::Range, path::Path};
 use typed::Queryable;
 
-/// A suffix array read from a _.sufr_ file.
+/// A suffix array read from a _.sufr_ file, or built in memory by
+/// [`SuffixArrayBuilder::build_in_memory`].
 #[derive(Debug)]
 pub struct SuffixArray {
     inner: Box<dyn Queryable>,
 }
 
 impl SuffixArray {
+    /// A suffix array that a build kept in memory.
+    pub(crate) fn in_memory<W: io::Int>(
+        header: Header,
+        text: Vec<u8>,
+        suffixes: Vec<W>,
+        lcps: Option<Vec<W>>,
+    ) -> SuffixArray {
+        SuffixArray {
+            inner: Box::new(typed::TypedSuffixArray::in_memory(
+                header, text, suffixes, lcps,
+            )),
+        }
+    }
+
     /// Open a _.sufr_ file with the default [`OpenOptions`]: the text and
     /// the suffix array stay on disk.
     pub fn open(path: impl AsRef<Path>) -> Result<SuffixArray, OpenError> {
