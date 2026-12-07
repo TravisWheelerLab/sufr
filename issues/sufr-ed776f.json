@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-07T01:15:29.808065879Z",
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-07T01:00:29.851005392Z",
+  "updated_at": "2026-12-07T02:52:51.727271941Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -32,6 +32,14 @@
       "author": "Travis/a4ae5d97",
       "text": "Implemented on `in-memory-build` (worktree `~/git/sufr-in-memory`), uncommitted on 2026-12-06, waiting for Travis to approve the commit message (`in-memory-commit-msg-2026-12-06.txt` in the notebook folder). `SuffixArrayBuilder::build_in_memory` returns a `SuffixArray` with text, suffixes and LCPs in memory; `build` takes an `Output` (file or vectors) and each bucket gets a `Place`. `TypedSuffixArray::in_memory` and an `Lcps` enum (disk or memory) on the search side. At Travis's second request the same day, `from_data` lost its `unstable` gate; `check_data` runs at the start of every build and returns the new `BuildError::Data`. Checked: 159 tests pass in release and debug; clippy shows only the two known warnings; fmt and doc clean; an outside crate with default features calls `from_data` and `build_in_memory`. File output identical to 0.9.0 on CHM13 and sim50 with LCP. CHM13 with LCP in memory: 17.4 s at 32 threads, peak 32 GB for the build and the comparison together; SA and LCP equal the file in all 3,117,292,095 entries (`lcpstats/inmem.check1.log`). Benchmark suite: branch about 2% slower in wall time on 10 MiB fixtures with identical instruction counts (6.894 G on dna-10) and 2.6% more cycles, so code layout, as in memory `merge-sort-layout-sensitivity`. Both this branch and `anchor-ties` change `build` and `construct` in `build.rs`; the second to merge needs a small merge.",
       "commit": "9c1c452",
+      "branch": "in-memory-build"
+    },
+    {
+      "id": "c6b74cd6",
+      "at": "2026-12-07T02:52:51.727270793Z",
+      "author": "Travis/a4ae5d97",
+      "text": "Committed as 92f957d \"Add build_in_memory and make from_data stable\" on in-memory-build (one commit above 9c1c452), message approved by Travis on 2026-12-06. Not pushed, no PR yet. The message cites issue #11 (open since 2025-06-10, a user asking for in-memory construction) and the FM index on top of sufr as motivation. A PR body should carry 'Closes #11'.",
+      "commit": "92f957d",
       "branch": "in-memory-build"
     }
   ],
