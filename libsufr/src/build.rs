@@ -45,10 +45,12 @@ const RARE_ONE_IN: u64 = 1_000_000;
 
 /// Configuration and construction of a suffix array.
 ///
-/// A build reads its sequences from one of two places:
+/// A build takes its sequences in one of three forms:
 ///
 /// - a FASTA file, with [`SuffixArrayBuilder::from_sequence_file`]
-/// - a text already in memory, with [`SuffixArrayBuilder::from_data`]
+/// - sequences in memory, with [`SuffixArrayBuilder::from_sequences`]
+/// - a text in memory that already holds the delimiters and the sentinel,
+///   with [`SuffixArrayBuilder::from_data`]
 ///
 /// It puts the suffix array in one of two places:
 ///
@@ -56,9 +58,9 @@ const RARE_ONE_IN: u64 = 1_000_000;
 /// - memory, as a [`SuffixArray`], with
 ///   [`SuffixArrayBuilder::build_in_memory`]
 ///
-/// The two choices are independent. A text in memory can be written to a
-/// file, and a FASTA file can be indexed in memory. Set options between
-/// the two calls.
+/// The two choices are independent. Sequences in memory can be written
+/// to a file, and a FASTA file can be indexed in memory. Set options
+/// between the two calls.
 pub struct SuffixArrayBuilder {
     text: Vec<u8>,
     sequences: Vec<(usize, String)>,
@@ -147,6 +149,50 @@ impl SuffixArrayBuilder {
     /// ```
     pub fn from_data(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {
         Self::new(text, sequences)
+    }
+
+    /// A builder for sequences in memory, each given by name and bytes.
+    /// It joins them with `sequence_delimiter` and ends the text with the
+    /// sentinel `$`, as [`Self::from_sequence_file`] does with the records
+    /// of a FASTA file. The delimiter follows the rules given there.
+    ///
+    /// A build returns [`BuildError::Data`] when no sequence is given.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libsufr::SuffixArrayBuilder;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let sequences = [("first", "ACGTNNACGT"), ("second", "GGATC")];
+    /// let suffix_array = SuffixArrayBuilder::from_sequences(sequences, b'%')
+    ///     .build_in_memory()?;
+    ///
+    /// // the text is "ACGTNNACGT%GGATC$"
+    /// assert_eq!(suffix_array.search(b"ACGT")?.suffixes()?, [6, 0]);
+    /// assert_eq!(suffix_array.search(b"GGATC")?.suffixes()?, [11]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn from_sequences<N, S>(
+        sequences: impl IntoIterator<Item = (N, S)>,
+        sequence_delimiter: u8,
+    ) -> Self
+    where
+        N: Into<String>,
+        S: AsRef<[u8]>,
+    {
+        let mut text = Vec::new();
+        let mut starts = Vec::new();
+        for (name, sequence) in sequences {
+            if !starts.is_empty() {
+                text.push(sequence_delimiter);
+            }
+            starts.push((text.len(), name.into()));
+            text.extend_from_slice(sequence.as_ref());
+        }
+        text.push(SENTINEL_CHARACTER);
+        Self::new(text, starts)
     }
 
     pub(crate) fn new(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {

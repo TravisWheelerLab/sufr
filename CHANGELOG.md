@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   memory and writes no file. It returns a `SuffixArray` that holds the
   text, the suffix array and, with `with_write_lcp`, the LCP array. It
   takes the same queries as a `SuffixArray` opened from a _.sufr_ file.
-  It works after `from_sequence_file` or `from_data`.
+  It works after `from_sequence_file`, `from_sequences` or `from_data`.
+- `SuffixArrayBuilder::from_sequences` takes sequences in memory, each
+  with a name. It joins them with a delimiter and adds the sentinel,
+  as `from_sequence_file` does for a FASTA file. It works with
+  `build_to_file` or `build_in_memory`.
 - `BuildError::Data`, for a text and sequences that break the rules of
   `SuffixArrayBuilder::from_data`.
 

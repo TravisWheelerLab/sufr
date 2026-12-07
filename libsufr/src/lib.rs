@@ -14,9 +14,10 @@
 //! of its text, and [SuffixArray] reads either.
 //!
 //! A build reads its sequences from a FASTA file
-//! ([SuffixArrayBuilder::from_sequence_file]) or from a text in memory
-//! ([SuffixArrayBuilder::from_data]). It writes the suffix array to a
-//! _.sufr_ file ([SuffixArrayBuilder::build_to_file]), or keeps it in
+//! ([SuffixArrayBuilder::from_sequence_file]), takes them from memory
+//! ([SuffixArrayBuilder::from_sequences]), or takes a text in memory that
+//! already joins them ([SuffixArrayBuilder::from_data]). It writes the
+//! suffix array to a _.sufr_ file ([SuffixArrayBuilder::build_to_file]), or keeps it in
 //! memory and returns the [SuffixArray] ([SuffixArrayBuilder::build_in_memory]).
 //! Either input works with either output.
 //!

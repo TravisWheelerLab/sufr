@@ -113,6 +113,97 @@ fn a_start_beside_the_delimiter_is_refused() {
 }
 
 #[test]
+fn from_sequences_gives_the_file_of_the_same_sequences_in_fasta() -> Result<()> {
+    let fasta = NamedTempFile::new()?;
+    fs::write(
+        fasta.path(),
+        ">seq0\nACGTNNACGT\n>seq1\nggatc\n>seq2\nTTTT\n",
+    )?;
+    let from_file = NamedTempFile::new()?;
+    SuffixArrayBuilder::from_sequence_file(fasta.path(), b'%')?
+        .with_write_lcp(true)
+        .build_to_file(from_file.path())?;
+
+    let sequences = [("seq0", "ACGTNNACGT"), ("seq1", "ggatc"), ("seq2", "TTTT")];
+    let from_sequences = NamedTempFile::new()?;
+    SuffixArrayBuilder::from_sequences(sequences, b'%')
+        .with_write_lcp(true)
+        .build_to_file(from_sequences.path())?;
+
+    assert_eq!(
+        fs::read(from_sequences.path())?,
+        fs::read(from_file.path())?
+    );
+    Ok(())
+}
+
+#[test]
+fn from_sequences_joins_them_as_from_data_expects() -> Result<()> {
+    let sequences = vec![
+        ("first".to_string(), b"ACGT".to_vec()),
+        ("empty".to_string(), Vec::new()),
+        ("last".to_string(), b"GATTACA".to_vec()),
+    ];
+    let joined = SuffixArrayBuilder::from_sequences(sequences, b'%')
+        .with_write_lcp(true)
+        .build_in_memory()?;
+    let given = SuffixArrayBuilder::from_data(
+        b"ACGT%%GATTACA$".to_vec(),
+        vec![
+            (0, "first".to_string()),
+            (5, "empty".to_string()),
+            (6, "last".to_string()),
+        ],
+    )
+    .with_write_lcp(true)
+    .build_in_memory()?;
+
+    assert_eq!(joined.header(), given.header());
+    assert_eq!(joined.text(0..14)?, b"ACGT%%GATTACA$".as_slice());
+    assert_eq!(joined.suffixes(0..14)?, given.suffixes(0..14)?);
+    assert_eq!(joined.lcps(0..14)?, given.lcps(0..14)?);
+    Ok(())
+}
+
+#[test]
+fn from_sequences_takes_one_sequence() -> Result<()> {
+    let sequences = [("banana", b"BANANA".as_slice())];
+    let suffix_array =
+        SuffixArrayBuilder::from_sequences(sequences, b'%').build_in_memory()?;
+    assert_eq!(suffix_array.text(0..7)?, b"BANANA$".as_slice());
+    assert_eq!(suffix_array.suffixes(0..7)?, [6, 5, 3, 1, 0, 4, 2]);
+    Ok(())
+}
+
+#[test]
+fn from_sequences_refuses_no_sequence() {
+    let sequences: [(&str, &str); 0] = [];
+    let result = SuffixArrayBuilder::from_sequences(sequences, b'%').build_in_memory();
+    assert!(
+        matches!(&result, Err(BuildError::Data { reason }) if reason.contains("no sequence")),
+        "{:?}",
+        result.err()
+    );
+}
+
+#[test]
+fn from_sequences_refuses_the_delimiter_in_a_sequence() {
+    let sequences = [("one", "AC%GT"), ("two", "GGATC")];
+    let result = SuffixArrayBuilder::from_sequences(sequences, b'%').build_in_memory();
+    assert!(
+        matches!(
+            result,
+            Err(BuildError::DelimiterInSequence {
+                delimiter: b'%',
+                count: 1
+            })
+        ),
+        "{:?}",
+        result.err()
+    );
+}
+
+#[test]
 fn a_build_to_file_refuses_them_too() -> Result<()> {
     let output = NamedTempFile::new()?;
     let result = SuffixArrayBuilder::from_data(b"ACGT".to_vec(), named(&[0]))
