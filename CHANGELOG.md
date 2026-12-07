@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the suffixes inside a long run of one character, such as `N`, by the
   lengths of their runs. The merge sort still orders a build with a seed
   mask, and any run of equal keys with no anchor near. With 32 threads,
-  200 *M. tuberculosis* genomes build in 9 s, against 55 s in 0.9.0, and
-  2,000 of them in 125 s, against 945 s; hg38 without `--dna` builds in
-  26 s, against 59 to 69 s, and T2T-CHM13 in 21 s, against 22 s. With
+  200 *M. tuberculosis* genomes build in 9 s, against 53 s in 0.9.0, and
+  2,000 of them in 127 s, against 948 s; hg38 without `--dna` builds in
+  26 s, against 54 s, and T2T-CHM13 in 21 s, against 22 s. With
   `--write-lcp`, hg38 `--dna` builds in 26 s, against 24 s. Peak memory
-  rises by 0.1 to 3.0 GB in these builds. The output is unchanged.
+  rises by up to 2.5 GB in the builds we measured. The output is
+  unchanged.
 
 ## 0.9.0 - 2026-12-05
 
