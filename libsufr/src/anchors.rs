@@ -29,7 +29,7 @@
 //! would each be compared to the end of the run. Those are ordered by the
 //! lengths of their runs instead: see [`Anchors::order`].
 
-use crate::io::Int;
+use crate::{build::PAR_GRAIN_SIZE, io::Int};
 use rayon::prelude::*;
 use std::{
     cmp::Ordering,
@@ -173,6 +173,7 @@ impl Anchors {
         // whole phrases only where those tie.
         let mut keyed: Vec<(u64, u64, u32)> = (0..m as u32)
             .into_par_iter()
+            .with_min_len(PAR_GRAIN_SIZE)
             .map(|i| {
                 let start = starts[i as usize];
                 let end = (start + 16).min(n);
@@ -191,6 +192,7 @@ impl Anchors {
         // sort before it, so equal phrases share a name.
         let new: Vec<bool> = (0..m)
             .into_par_iter()
+            .with_min_len(PAR_GRAIN_SIZE)
             .map(|at| at == 0 || phrase(keyed[at - 1].2) != phrase(keyed[at].2))
             .collect();
         let mut names = vec![0u32; m];
@@ -271,6 +273,7 @@ impl Anchors {
         let end_lcps = RangeMin::new(
             (0..by_end.len())
                 .into_par_iter()
+                .with_min_len(PAR_GRAIN_SIZE)
                 .map(|place| match place {
                     0 => 0,
                     _ => {
@@ -414,7 +417,11 @@ impl Anchors {
             }
         };
         let mut run: Vec<Entry<W>> = match sa.len() > PARALLEL {
-            true => sa.par_iter().map(entry).collect(),
+            true => sa
+                .par_iter()
+                .with_min_len(PAR_GRAIN_SIZE)
+                .map(entry)
+                .collect(),
             false => sa.iter().map(entry).collect(),
         };
         let lost = run.iter().filter(|x| x.2 == FAR).count();
@@ -486,6 +493,7 @@ impl Anchors {
             if run.len() > PARALLEL {
                 let values: Vec<W> = (1..run.len())
                     .into_par_iter()
+                    .with_min_len(PAR_GRAIN_SIZE)
                     .map(|k| W::from_usize(shared(&run[k - 1], &run[k])))
                     .collect();
                 lcp[1..].copy_from_slice(&values);
@@ -513,6 +521,7 @@ fn anchor_bits(text: &[u8], window: usize, spacing: u64) -> Vec<u64> {
     let windows = (n + 1).saturating_sub(window);
     (0..n / 64 + 1)
         .into_par_iter()
+        .with_min_len(PAR_GRAIN_SIZE)
         .map(|word| {
             let start = word * 64;
             let end = (start + 64).min(windows);
@@ -565,6 +574,7 @@ fn double(mut rank: Vec<u32>) -> Vec<u32> {
     }
     let mut tied: Vec<u32> = (0..m as u32)
         .into_par_iter()
+        .with_min_len(PAR_GRAIN_SIZE)
         .filter(|&i| count[rank[i as usize] as usize] > 1)
         .collect();
     drop(count);
@@ -574,6 +584,7 @@ fn double(mut rank: Vec<u32>) -> Vec<u32> {
         // phrases on; past the last anchor counts as 0
         let mut keyed: Vec<(u32, u32, u32)> = tied
             .par_iter()
+            .with_min_len(PAR_GRAIN_SIZE)
             .map(|&i| {
                 let after = rank.get(i as usize + h).copied().unwrap_or(0);
                 (rank[i as usize], after, i)
@@ -625,6 +636,7 @@ fn long_runs(text: &[u8]) -> Vec<(usize, usize)> {
     let n = text.len();
     (0..n / STEP)
         .into_par_iter()
+        .with_min_len(PAR_GRAIN_SIZE)
         .filter_map(|probe| {
             let at = probe * STEP;
             if at + STEP >= n {
@@ -685,6 +697,7 @@ impl RangeMin {
     fn new(values: Vec<u32>) -> Self {
         let blocks: Vec<u32> = values
             .par_chunks(Self::BLOCK)
+            .with_min_len(PAR_GRAIN_SIZE)
             .map(|block| block.iter().copied().min().unwrap_or(u32::MAX))
             .collect();
         let mut levels = vec![blocks];
@@ -693,6 +706,7 @@ impl RangeMin {
             let last = levels.last().unwrap();
             let next: Vec<u32> = (0..last.len() - width)
                 .into_par_iter()
+                .with_min_len(PAR_GRAIN_SIZE)
                 .map(|i| last[i].min(last[i + width]))
                 .collect();
             levels.push(next);

@@ -1033,7 +1033,7 @@ const SUM_CHUNK: usize = 1 << 14;
 //
 // TODO: nobody recorded why 8,192. merge_sort used it
 // first, for its nested join.
-const PAR_GRAIN_SIZE: usize = 1 << 13;
+pub(crate) const PAR_GRAIN_SIZE: usize = 1 << 13;
 
 /// The maximum number of windows that a mask can contain.
 const MAX_WINDOWS: usize = 4;
