@@ -13,11 +13,20 @@
   "lease_expires": "2026-12-07T20:51:10.150845586Z",
   "defer_until": null,
   "created_at": "2026-12-07T20:35:49.765154762Z",
-  "updated_at": "2026-12-07T20:36:10.150845586Z",
+  "updated_at": "2026-12-07T20:46:28.234302313Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "2cd00e2d",
+      "at": "2026-12-07T20:46:28.234300654Z",
+      "author": "Jeb Rosen/20f1cfd4",
+      "text": "Committed as `7bd11fa` on local branch `anchors-cleanup`, one commit above `abb360d`, not pushed. `cargo test --release --workspace --all-features` passes, the anchors and oracle tests pass in a debug build, and clippy shows only the two warnings `dev` has. Output matched `abb360d` byte for byte on mtb200 (3 runs) and ecoli200 (2 runs), built from the tree one rename before `7bd11fa`.\n\nNot timed yet. twheeler's `quiet_lcp_bench.sh` had been running on catalyst since 11:31, and my 32-thread builds from about 13:47 to 14:00 overlapped it, so I stopped them. To time it: interleave `abb360d` and `7bd11fa` builds at 32 threads on mtb200, CHM13, hg38 with and without `--dna`, and `--write-lcp`, deleting each output first. The script for that is `bench.sh` in the job scratch folder `~/.claude/jobs/20f1cfd4/tmp`, which is deleted along with the job.\n\n`common` stays as it is: `lcp::lcp` compares one byte at a time below 128 bytes, and most reads in `anchors.rs` are shorter than that.",
+      "commit": "7bd11fa",
+      "branch": "anchors-cleanup"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "abb360d",
