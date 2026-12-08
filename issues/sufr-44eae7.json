@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-07T17:20:26.426591966Z",
+  "updated_at": "2026-12-08T23:51:16.991709232Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -249,6 +249,14 @@
       "text": "## --write-lcp loss on hg38 --dna (2026-12-07)\nperf at 499 Hz, hg38 --dna -t 32: total CPU equal for 0.9.0 and anchors (677 vs 679 s with LCP). The loss is wall time:\n- prep 1.5 s -> 2.0 s with LCP; 0.28 s of that is two serial permutation inversions (by_rank, values scatter), Kasai walk 0.15 s.\n- sort phase: anchors cut 2.0 s without LCP, ~0 with LCP. A build that computes LCPs but skips writing them puts ~1.3 s on the LCP pass in Anchors::order (common() to anchor+window, then RangeMin). Why CPU +25 s turns into 1.3 s wall is inferred (runs <= 65,536 on one thread), not shown.\n- Prototype parallelizing before/by_rank/values (AtomicU32, ~35 lines): /data/sufr-bench/tieproto/proto-lcp, diff lcpstats/prof.proto-prep.diff. Tests pass, outputs identical to 0.9.0, prep 2.0 -> 1.6 s. Wall medians on a loaded machine (load 15-37): 0.9.0 23.8, anchors 26.3, proto 25.9.\n- Untried: compare only d bytes (not d+window) when distances are equal; LCPs from the sort itself.\nLogs: notebook lcpstats/prof.*",
       "commit": "0be1ac0",
       "branch": "anchor-ties"
+    },
+    {
+      "id": "8e0f298d",
+      "at": "2026-12-08T23:51:16.991701618Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "A profile of this branch puts ordering runs of equal keys at about 60% of CPU on mtb200 (`memcmp` in the `Anchors::order` comparator 29%, `Anchors::next` 14%). `sufr-45a76e` sketches keys from the prefix-free parse that leave no runs of equal keys, with measurements against this branch.",
+      "commit": "9c1c452",
+      "branch": "worktree-anchors-plan"
     }
   ],
   "stamps": {
