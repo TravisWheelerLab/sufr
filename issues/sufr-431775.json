@@ -3,7 +3,7 @@
   "title": "The anchor code in `anchors.rs` is hard to follow",
   "body": "`libsufr/src/anchors.rs` on `anchor-ties` (PR #26, head `abb360d`) passed review for correctness, but it is hard to read:\n\n- `Anchors::order` packs each suffix into a `(W, u32, u32, u32)` tuple whose last three fields change meaning with the sentinels `FAR` and `LONG`, and it handles anchor ranks and run-length codes in one 150-line function.\n- `Anchors::with_sampling` does seven steps inline: anchor bits, anchor starts, phrase names, prefix doubling, anchor LCPs, long runs, run-end places.\n- \"run\" names both a run of equal keys and a run of one character.\n- `common` repeats `lcp::lcp`.\n\n## Proposal\n\nRewrite on branch `anchors-cleanup`, based on `abb360d`, without changing the output: named fields for the per-suffix entry, one function per step of the constructor, key-building split from comparison, and one word for each kind of run. Check the bytes against `abb360d` and time it against `abb360d`.",
   "type": "task",
-  "status": "open",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-07T20:35:49.765154762Z",
-  "updated_at": "2026-12-07T21:36:28.432221853Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-08T20:58:27.410874666Z",
+  "closed_at": "2026-12-08T20:58:27.410874666Z",
+  "close_reason": "Dropped at Jeb's direction: the cleanup commit `7bd11fa` and the local branch `anchors-cleanup` were deleted without being pushed, and `anchors.rs` on `anchor-ties` is unchanged. The earlier note describes what the attempt changed, for anyone who tries again; the `bench.sh` it names is gone with the job scratch.",
+  "resolution": "dropped",
   "notes": [
     {
       "id": "2cd00e2d",
@@ -32,6 +32,9 @@
       "commit": "abb360d",
       "branch": "anchors-cleanup"
     },
-    "closed": null
+    "closed": {
+      "commit": "9c1c452",
+      "branch": "dev"
+    }
   }
 }
