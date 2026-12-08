@@ -1,0 +1,28 @@
+{
+  "id": "sufr-45a76e",
+  "title": "sufr create sorts a collection of similar genomes on keys from a prefix-free parse",
+  "body": "Today `sufr create` packs the first characters of each suffix into a 64-bit key (`UnmaskedKeys`), sorts each bucket on the keys, and orders each run of equal keys with `merge_sort`. PR #26 (`anchor-ties`, `sufr-44eae7`) orders those runs by the ranks of anchors chosen by content. A `perf` profile of that branch at 32 threads shows that ordering the runs is still its largest cost on mtb200: the comparator in `Anchors::order` (its `memcmp`) takes 29% of CPU and `Anchors::next` 14%. On CHM13 and hg38 the two take 14 to 17% and 11%.\n\n## Proposal\n\nA third `KeyScheme`, `PhraseKeys` in `libsufr/src/phrase.rs`, gives every suffix a key that no other suffix shares, so the build sorts integers and never orders a run of equal keys. It follows lemmas 1, 4 and 7 of Boucher et al. 2019, prefix-free parsing:\n\n- anchors as on `anchor-ties`: a window of 16 bytes, one position in 128, no window of one character\n- the phrase suffix of position `i` runs from `i` through the window of the first anchor at or after `i`\n- key = (rank of the phrase suffix among the distinct phrase suffixes) × (m + 1) + (rank of that anchor's suffix)\n- phrase suffixes are ranked once per distinct phrase, so the rank table is as long as the distinct phrases, not the text\n\n`KeyScheme` loses `packing()` and `key_chars` and gains `num_buckets`, `bucket` and `key_lcp`. Nothing else in `build()` changes.\n\nA sketch is on branch `worktree-anchors-plan` in the worktree `.claude/worktrees/anchors-plan` of Jeb's checkout on catalyst, not committed. It builds with `PhraseKeys` when the distinct phrases hold at most n/4 phrase suffixes and the build writes no LCP array, and otherwise builds as 0.9.0 does.\n\n## Measurements\n\ncatalyst, 32 threads. Every output was identical to 0.9.0's.\n\n| Input | Dictionary / n at one in 128 | 0.9.0 | `anchor-ties` | sketch |\n|---|---|---|---|---|\n| mtb200 | 3.9% | 53.8 s | 9.0 s, 222 s CPU | 8.4 s, 116 s CPU |\n| mtb2000 | 2.1% | 948 s (idle rerun, `sufr-44eae7`) | 124.1 s, 3,120 s CPU, 25.0 GB | 122.4 s, 1,195 s CPU, 22.0 GB |\n| ecoli200 | 25.5% | not run | not run | falls back at n/4 |\n| CHM13 | 105% | not run | not run | falls back |\n| hg38 `--dna` | 106% | 21.1 s | 20.7 s | 21.8 s, falls back |\n| hg38 | 106% | 56.1 s | 24.8 s | 55.2 s, falls back |\n\nThe two mtb2000 runs are one each, at load 28 for `anchor-ties` and 8 for the sketch, and the sketch ran before a change to phrase naming that took 11 s off it. Load was 3 to 21 during the other runs.\n\nTime inside `PhraseKeys::new`, mtb200 and mtb2000 (mtb2000 before the naming change):\n\n| Step | mtb200 | mtb2000 |\n|---|---|---|\n| anchors | 0.10 s | 0.9 s |\n| naming phrases | 0.20 s | 11 s |\n| ranking phrase suffixes, comparison sort | 2.4 s | 17 s |\n| ranking anchors, prefix doubling | 1.1 s | 10.8 s |\n\nWith the default `bucket_bits` (2^20 buckets on mtb200) gathering took 0.5 to 0.8 s per pass, against 0.15 s with 2^13 to 2^15 buckets. The likely cause is that phrase keys spread evenly, so most `put` calls carry one suffix. The sketch reads `SUFR_PHRASE_BUCKET_BITS` for that experiment; the runs above used 14.\n\n## Open\n\n- Ranking phrase suffixes: a comparison sort now. Candidates: a string radix sort, dropping equal suffixes by a rolling hash first, or a suffix-array algorithm over the dictionary, as the paper uses gSACAK.\n- Ranking anchors: the prefix doubling of `anchor-ties`. Candidates: running its group pass in parallel, or SA-IS or libsais over the names, as the paper uses SACA-K.\n- `--write-lcp`: `key_lcp` returns 0 and the build falls back. Unequal phrase-suffix ranks need an LCP array of the sorted phrase suffixes; equal ones need the anchors' LCPs, which `anchor-ties` computes.\n- The n/4 limit is a guess, and ecoli200 at 25.5% sits on it. A long stretch with no anchor fills the dictionary: 100 copies of a 200 kb genome, each with a 60 kb `ATTCC` array and a few SNPs, held 6.4 M phrase suffixes and fell back.\n- A single genome spends about 1.1 s on anchors and naming before it falls back.\n- What a single genome uses: the 0.9.0 merge sort, the anchor tie order of `anchor-ties`, or only its ordering of runs of one character, which is where hg38 without `--dna` gains.\n- The unit test `keys_are_unique_and_in_suffix_order` checks the keys. No whole-build test forces phrase keys yet, and the path in naming for two phrases with one hash is untested.",
+  "type": "spike",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-08T23:51:13.242383493Z",
+  "updated_at": "2026-12-08T23:51:13.242383493Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "9c1c452",
+      "branch": "worktree-anchors-plan"
+    },
+    "closed": null
+  }
+}
