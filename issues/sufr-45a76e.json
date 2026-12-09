@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-09T00:31:32.513249103Z",
+  "updated_at": "2026-12-09T00:50:26.479500729Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -24,6 +24,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Where the gain on single genomes comes from\n\n`libsufr/src/runs.rs` on the sketch branch takes the ordering of runs of one character from `anchor-ties` and drops the anchors. `UnmaskedKeys::order_ties` hands it any run of equal keys whose first suffix opens with 8 or more of one character. It orders different run lengths by a code (length, and whether the byte after the run is below or above it), equal lengths of 64 or more by the sorted suffixes at the run ends, and equal shorter lengths with `merge_sort`. LCPs for equal long lengths come from a range minimum over the LCPs of the sorted run ends, filled on all threads.\n\ncatalyst, 32 threads, every output identical to 0.9.0's. The branch column is from an earlier batch at load 17 to 22.\n\n| Input | 0.9.0 | `anchor-ties` | sketch |\n|---|---|---|---|\n| hg38 | 59.8 s | 24.7 s | 26.8 s |\n| hg38 `--write-lcp` | 66.0 s | 32.5 s | 29.0 s |\n| hg38 `--dna` | 20.2 s | 21.0 s | 21.1 s |\n| CHM13 | 22.0 s | 20.2 s | 22.8 s |\n| CHM13 with 3 stray letters | 37.1 s | 34.9 s | 39.8 s |\n| mtb200 with 12 stray letters | 54.7 s | 11.4 s, 4.6 GB | 8.0 s, 2.6 GB (phrase keys) |\n\nSo the gain on hg38 without `--dna` comes from ordering runs of one character, not from anchors. On CHM13 the anchor tie order of `anchor-ties` was 1 to 2 s faster than 0.9.0 in this batch, inside the spread of a loaded machine. The sketch pays about 1 s on single genomes for phrase naming before it falls back.\n\nDead end on the way: a first version set the LCPs of equal long lengths by reading the text after both runs, in one serial loop. The tie of 159,950,557 N suffixes in hg38 took 70.9 s in that loop and the build 99.7 s.",
       "commit": "9c1c452",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "8090f3da",
+      "at": "2026-12-09T00:50:26.479498021Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## Word sort and parallel doubling\n\nThree commits on the sketch branch: `e8f7bcd` (the sketch), `629adf4` (phrase suffixes ranked 8 bytes at a time, most significant first), `c1fee7e` (each round of doubling assigns and writes ranks on all threads). catalyst, 32 threads, 2^14 buckets, outputs identical across the three. mtb200 shows two interleaved rounds at load 4 to 9; mtb2000 one run each, at load 9, 25 and 28 in commit order.\n\n| Commit | mtb200 phrase suffixes | mtb200 anchors | mtb200 wall | mtb2000 phrase suffixes | mtb2000 anchors | mtb2000 wall |\n|---|---|---|---|---|---|---|\n| `e8f7bcd` | 2.38, 2.34 s | 1.19, 1.21 s | 8.54, 8.17 s | 17.95 s | 11.21 s | 108.7 s |\n| `629adf4` | 1.20, 1.22 s | 1.19, 1.20 s | 6.86, 6.81 s | 7.78 s | 11.29 s | 100.7 s |\n| `c1fee7e` | 1.19, 1.18 s | 0.70, 0.69 s | 6.24, 6.21 s | 8.34 s | 5.21 s | 92.9 s |\n\n`PhraseKeys::new` on mtb2000 now takes 18.0 s in all: anchors 0.9 s, naming 2.2 s, phrase suffixes 8.3 s, places 1.7 s, anchors' ranks 5.2 s. The build after it takes about 75 s at all three commits, so it is now most of the mtb2000 time. For comparison, `anchor-ties` took 124.1 s at load 28 and 126.9 s on an idle machine; 0.9.0 took 948 s.",
+      "commit": "c1fee7e",
       "branch": "worktree-anchors-plan"
     }
   ],
