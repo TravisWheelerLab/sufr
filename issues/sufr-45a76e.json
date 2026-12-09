@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-09T00:50:26.479500729Z",
+  "updated_at": "2026-12-09T20:08:35.347667887Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -32,6 +32,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Word sort and parallel doubling\n\nThree commits on the sketch branch: `e8f7bcd` (the sketch), `629adf4` (phrase suffixes ranked 8 bytes at a time, most significant first), `c1fee7e` (each round of doubling assigns and writes ranks on all threads). catalyst, 32 threads, 2^14 buckets, outputs identical across the three. mtb200 shows two interleaved rounds at load 4 to 9; mtb2000 one run each, at load 9, 25 and 28 in commit order.\n\n| Commit | mtb200 phrase suffixes | mtb200 anchors | mtb200 wall | mtb2000 phrase suffixes | mtb2000 anchors | mtb2000 wall |\n|---|---|---|---|---|---|---|\n| `e8f7bcd` | 2.38, 2.34 s | 1.19, 1.21 s | 8.54, 8.17 s | 17.95 s | 11.21 s | 108.7 s |\n| `629adf4` | 1.20, 1.22 s | 1.19, 1.20 s | 6.86, 6.81 s | 7.78 s | 11.29 s | 100.7 s |\n| `c1fee7e` | 1.19, 1.18 s | 0.70, 0.69 s | 6.24, 6.21 s | 8.34 s | 5.21 s | 92.9 s |\n\n`PhraseKeys::new` on mtb2000 now takes 18.0 s in all: anchors 0.9 s, naming 2.2 s, phrase suffixes 8.3 s, places 1.7 s, anchors' ranks 5.2 s. The build after it takes about 75 s at all three commits, so it is now most of the mtb2000 time. For comparison, `anchor-ties` took 124.1 s at load 28 and 126.9 s on an idle machine; 0.9.0 took 948 s.",
       "commit": "c1fee7e",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "5f2c84d0",
+      "at": "2026-12-09T20:08:35.347666429Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "Jeb dropped both speedups as not worth their code: the word sort of phrase suffixes (`629adf4`, about 1.2 s on mtb200 and 8 to 10 s on mtb2000) and parallel rounds of doubling (`c1fee7e`, about 0.5 s and 6 s). The sketch branch is back at `e8f7bcd`; the two commits remain only in the reflog of that worktree.",
+      "commit": "e8f7bcd",
       "branch": "worktree-anchors-plan"
     }
   ],
