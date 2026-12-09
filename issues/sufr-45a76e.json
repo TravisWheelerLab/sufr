@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-09T21:59:40.405568244Z",
+  "updated_at": "2026-12-09T22:18:13.324395305Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -55,6 +55,14 @@
       "at": "2026-12-09T21:59:40.405567284Z",
       "author": "Jeb Rosen/3ebcb146",
       "text": "Held for later at Jeb's request: estimating the dictionary from the phrases whose hash falls in one part in 64, so a single genome falls back after anchors (about 0.37 s) and not after naming (about 1.35 s). Measurements in the note on `5ad712d` above.",
+      "commit": "1a11489",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "a2babc79",
+      "at": "2026-12-09T22:18:13.324393266Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## The word sort, back as `1a11489`, after `5ad712d`\n\nJeb brought the word sort back after ecoli200 showed the comparison sort of phrase suffixes costing 22 s. catalyst, 32 threads, 14 bucket bits, load 18 to 47; all three outputs identical on every input.\n\n| Input | `5ad712d` | `1a11489` | `anchor-ties` |\n|---|---|---|---|\n| ecoli200 (two rounds) | 28.1, 28.4 s | 17.2, 16.9 s | 10.5, 10.7 s |\n| mtb200 (two rounds) | 7.7, 7.8 s | 6.6, 6.7 s | 8.8, 8.6 s |\n| mtb200 `--write-lcp` | 9.7 s | 8.8 s | 10.3 s |\n| mtb2000 | 110.3 s | 105.8 s | 123.2 s |\n| ecoli1500 | 169.4 s, 31.2 GB | 119.3 s, 31.3 GB | 104.9 s, 19.1 GB |\n\nRanking phrase suffixes: ecoli200 22.1 to 10.8 s, ecoli1500 92.1 to 41.0 s, mtb2000 17.6 to 10.7 s.\n\nThe E. coli collections still lose to `anchor-ties`: they hold 164 M (ecoli200) and 456 M (ecoli1500) distinct phrase suffixes, and ranking them is still most of the setup. ecoli1500 also uses 12 GB more memory. The anchor tie order gains nothing on single genomes but is what wins on a diverse collection, so dropping it is not settled by the single-genome runs alone.",
       "commit": "1a11489",
       "branch": "worktree-anchors-plan"
     }
