@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-09T20:08:35.347667887Z",
+  "updated_at": "2026-12-09T20:50:25.668627713Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -40,6 +40,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "Jeb dropped both speedups as not worth their code: the word sort of phrase suffixes (`629adf4`, about 1.2 s on mtb200 and 8 to 10 s on mtb2000) and parallel rounds of doubling (`c1fee7e`, about 0.5 s and 6 s). The sketch branch is back at `e8f7bcd`; the two commits remain only in the reflog of that worktree.",
       "commit": "e8f7bcd",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "2dc341d0",
+      "at": "2026-12-09T20:50:25.668625674Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## LCPs from phrase keys, and the measurements for the open decisions\n\n`5ad712d` writes LCPs from phrase keys. Different phrase suffixes: a range minimum over the LCPs of neighbouring sorted phrase suffixes. Equal ones: the distance to the anchor plus a range minimum over the anchors' LCPs, from a Kasai walk over the anchors as on `anchor-ties`. The block range minimum of `anchor-ties` now lives in `lcp.rs` and `runs.rs` uses it too. Every output below matched 0.9.0 or `anchor-ties` byte for byte.\n\ncatalyst, 32 threads, load 9 to 52 over the batch, so totals within about 2 s are equal.\n\n| Input | 0.9.0 path | `anchor-ties` | `5ad712d` |\n|---|---|---|---|\n| mtb200 | n/a | n/a | 7.6, 7.7 s (`e8f7bcd` 7.8, 7.9 s) |\n| mtb200 `--write-lcp` | 58.1 s | 10.4 s | 9.3, 9.7 s |\n| mtb2000 `--write-lcp` | not run | 158.0 s | 172.0 s |\n| ecoli200 | 33.3 s | 11.6 s | 29.1, 30.9 s (phrase keys, 23.6% of n) |\n\nFinding the LCPs takes 0.3 s on mtb200 and about 4 s on mtb2000.\n\n### The cutoff\n\necoli200 holds 23.6% of n in phrase suffixes, under n/4, so it uses phrase keys: 24 to 25 s of setup, most of it ranking 164 M distinct phrase suffixes with the comparison sort. That is only 2 to 4 s faster than falling back, and `anchor-ties` takes 11.6 s. Somewhere between 3.6% (mtb200) and 23.6% the comparison sort stops paying.\n\n### Cost of falling back\n\nCHM13 and hg38 reach the cutoff after 1.34 to 1.38 s of anchors and naming. Estimating the dictionary from the phrases whose hash falls in one part in 64 takes 0.33 s of anchors plus 0.04 s. The estimate was within 1% on mtb200, mtb2000, ecoli200 and CHM13, and 125.7% against 96.1% on hg38, where a few long phrases in the sample dominate; any cutoff under 90% decides the same either way.\n\n### Anchors on single genomes\n\nTwo interleaved rounds:\n\n| Input | 0.9.0 | `anchor-ties` | `5ad712d` |\n|---|---|---|---|\n| CHM13 | 19.9, 19.6 s | 20.4, 20.5 s | 20.1, 21.8 s |\n| hg38 `--dna` | 19.0, 19.7 s | 19.3, 19.8 s | 19.8, 21.1 s |\n\nThe anchor tie order gains nothing on either.\n\n### Bucket count\n\n`SUFR_PHRASE_BUCKET_BITS` on the experiment build:\n\n| Bits | mtb200 (two runs) | mtb2000 |\n|---|---|---|\n| 12 | 7.8, 8.0 s | not run |\n| 14 | 7.7, 7.8 s | 109.4 s |\n| 16 | 7.9, 8.1 s | not run |\n| 18 | 10.1, 10.0 s | 113.3 s |\n| 20, the default for mtb200 | 13.5, 13.3 s | not run |\n| 22, the default for mtb2000 | not run | 163.9 s |\n\n12 to 16 bits are flat on mtb200; 14 and 18 are within noise on mtb2000.",
+      "commit": "5ad712d",
       "branch": "worktree-anchors-plan"
     }
   ],
