@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-09T22:18:13.324395305Z",
+  "updated_at": "2026-12-10T18:24:17.481985944Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -64,6 +64,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "## The word sort, back as `1a11489`, after `5ad712d`\n\nJeb brought the word sort back after ecoli200 showed the comparison sort of phrase suffixes costing 22 s. catalyst, 32 threads, 14 bucket bits, load 18 to 47; all three outputs identical on every input.\n\n| Input | `5ad712d` | `1a11489` | `anchor-ties` |\n|---|---|---|---|\n| ecoli200 (two rounds) | 28.1, 28.4 s | 17.2, 16.9 s | 10.5, 10.7 s |\n| mtb200 (two rounds) | 7.7, 7.8 s | 6.6, 6.7 s | 8.8, 8.6 s |\n| mtb200 `--write-lcp` | 9.7 s | 8.8 s | 10.3 s |\n| mtb2000 | 110.3 s | 105.8 s | 123.2 s |\n| ecoli1500 | 169.4 s, 31.2 GB | 119.3 s, 31.3 GB | 104.9 s, 19.1 GB |\n\nRanking phrase suffixes: ecoli200 22.1 to 10.8 s, ecoli1500 92.1 to 41.0 s, mtb2000 17.6 to 10.7 s.\n\nThe E. coli collections still lose to `anchor-ties`: they hold 164 M (ecoli200) and 456 M (ecoli1500) distinct phrase suffixes, and ranking them is still most of the setup. ecoli1500 also uses 12 GB more memory. The anchor tie order gains nothing on single genomes but is what wins on a diverse collection, so dropping it is not settled by the single-genome runs alone.",
       "commit": "1a11489",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "22ea5eec",
+      "at": "2026-12-10T18:24:17.48198373Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## Anchor tie order back as `e9e5360`, and the variants on top of it\n\n`e9e5360` orders ties by anchor ranks for every text whose distinct phrases hold more than n/20 in phrase suffixes, single genomes included. It ranks whole phrases with a comparison sort of the distinct phrases, then doubles. Two uncommitted variants on top: V1 names phrases by sorting every occurrence on a 16-byte head as `anchor-ties` does, so names come out in byte order and the anchor path needs no second sort; V2 is the doubling on all threads from `c1fee7e`. catalyst, 32 threads, 14 bucket bits, load 2 to 35; every row's outputs identical.\n\n| Input | `e9e5360` | V1 sort naming | V2 parallel doubling | `anchor-ties` |\n|---|---|---|---|---|\n| ecoli200 | 11.7, 11.6 s | 11.7, 11.2 s | 11.4, 11.5 s | 10.9, 11.2 s |\n| CHM13 | 26.9, 28.0 s | 22.2, 21.5 s | 26.9, 26.1 s | 20.6, 20.7 s |\n| hg38 `--dna` | 26.6, 26.6 s | 21.9, 21.7 s | 25.9, 26.6 s | 20.7, 20.8 s |\n| mtb200 | 7.3, 7.1 s | 6.4, 6.5 s | 6.1, 6.2 s | 8.9, 9.0 s |\n| mtb2000 | 102.2 s | 99.7 s | 95.3 s | 124.7 s |\n| ecoli1500 | 114.3 s | 110.1 s | 105.7 s | 111.2 s |\n\nSetup to ranked anchors on CHM13: 7.7 to 8.5 s at `e9e5360`, 2.4 s with V1, 6.8 to 7.4 s with V2, 1.4 s on `anchor-ties`. The comparison sort of 21.7 M distinct whole phrases is the cost V1 removes. On mtb2000 and ecoli1500, V2 cuts ranking by 4 to 5 s.\n\nEven with V1, single genomes pay about 1 s over `anchor-ties`, and earlier batches put 0.9.0 at 19.6 to 19.9 s on CHM13, where the anchor tie order gained nothing.\n\n## Bucket bits, again, at `e9e5360`\n\n| Bits | mtb200 (two runs) | mtb2000 |\n|---|---|---|\n| 12 | 7.7, 7.5 s, 3.0 GB | 105.3 s, 25.1 GB |\n| 14 | 7.2, 7.4 s, 2.6 GB | 102.2 s, 22.0 GB (variant run) |\n| 16 | 8.0, 7.4 s | not run |\n| 18 | 9.5, 9.4 s | 124.0 s |\n| default (20, 22) | 12.9, 13.7 s | 163.9 s (earlier batch) |\n\n14 bits stays the best; 12 uses more memory, 18 and up more time.",
+      "commit": "e9e5360",
       "branch": "worktree-anchors-plan"
     }
   ],
