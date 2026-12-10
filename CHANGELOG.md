@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sufr create` sorts a collection of similar genomes, such as strains
   of one species, on keys from a prefix-free parse that no two suffixes
   share. Such a collection builds an order of magnitude faster.
+- For other texts, single genomes included, `sufr create` orders
+  suffixes with equal keys by the ranks of anchors. A collection of
+  more varied genomes builds several times faster, and a single genome
+  takes more peak memory.
 
 ## 0.9.0 - 2026-12-05
 

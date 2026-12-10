@@ -280,20 +280,20 @@ pub fn lcp_scalar(a: &[u8], b: &[u8]) -> usize {
 }
 
 /// The minimum over any range of a list of values.
-pub(crate) struct RangeMin<T> {
-    values: Vec<T>,
+pub(crate) struct RangeMin {
+    values: Vec<u32>,
 
     /// `levels[k][i]` is the minimum of the `2^k` blocks of `BLOCK` values
     /// from block `i`.
-    levels: Vec<Vec<T>>,
+    levels: Vec<Vec<u32>>,
 }
 
-impl<T: Copy + Ord + Send + Sync> RangeMin<T> {
+impl RangeMin {
     // 32 and 128 timed alike on mtb200 and ecoli200 with --write-lcp
     const BLOCK: usize = 64;
 
-    pub(crate) fn new(values: Vec<T>) -> Self {
-        let blocks: Vec<T> = values
+    pub(crate) fn new(values: Vec<u32>) -> Self {
+        let blocks: Vec<u32> = values
             .par_chunks(Self::BLOCK)
             .map(|block| *block.iter().min().unwrap())
             .collect();
@@ -315,7 +315,7 @@ impl<T: Copy + Ord + Send + Sync> RangeMin<T> {
 
     /// The minimum of the values from `lo` through `hi`.
     #[inline]
-    pub(crate) fn min(&self, lo: usize, hi: usize) -> T {
+    pub(crate) fn min(&self, lo: usize, hi: usize) -> u32 {
         let scan = |a: usize, b: usize| *self.values[a..=b].iter().min().unwrap();
         let (first, last) = (lo / Self::BLOCK, hi / Self::BLOCK);
         if first == last {

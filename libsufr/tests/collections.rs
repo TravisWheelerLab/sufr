@@ -196,3 +196,45 @@ fn similar_genomes_with_a_long_run() -> Result<()> {
     }
     check("similar genomes, long run", &records)
 }
+
+/// Copies of one genome with a base changed about every 50. The phrases of
+/// the dictionary add up to more than a twentieth of the text, so runs of
+/// equal keys are ordered by anchor ranks.
+#[test]
+fn diverse_genomes() -> Result<()> {
+    let mut rng = Rng::with_seed(11);
+    let genome = dna(&mut rng, 3000);
+    let mut records = vec![];
+    for _ in 0..20 {
+        let mut copy = genome.clone();
+        for _ in 0..60 {
+            let at = rng.usize(..copy.len());
+            copy[at] = b"ACGT"[rng.usize(..4)];
+        }
+        records.push(copy);
+    }
+    check("diverse genomes", &records)
+}
+
+/// Long stretches with a short period, some after a run of T. A stretch
+/// has few distinct windows and so few anchors, so runs of equal keys
+/// inside one can reach the merge sort.
+#[test]
+fn stretches_with_a_short_period() -> Result<()> {
+    let mut rng = Rng::with_seed(13);
+    let mut records = vec![];
+    for k in 0..12 {
+        let mut record = dna(&mut rng, 200);
+        let unit: &[u8] = [&b"AC"[..], b"ACG", b"NA"][k % 3];
+        let copies = [40, 300, 2500][k % 3];
+        if k % 2 == 0 {
+            record.extend(std::iter::repeat_n(b'T', 30));
+        }
+        for _ in 0..copies {
+            record.extend_from_slice(unit);
+        }
+        record.extend(dna(&mut rng, 100));
+        records.push(record);
+    }
+    check("stretches with a short period", &records)
+}

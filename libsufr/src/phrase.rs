@@ -28,13 +28,15 @@
 use crate::build::{KeyScheme, PAR_GRAIN_SIZE};
 use crate::io::Int;
 use crate::lcp::{lcp, LcpCache, RangeMin};
+use crate::{anchors::AnchorTies, runs::Runs};
 use log::info;
 use rayon::prelude::*;
 use std::{cell::RefCell, time::Instant};
 use thread_local::ThreadLocal;
 
 // windows of 12 to 32 bytes timed alike on mtb200, ecoli200 and
-// hg38, and a spacing of 64 was slower on all three
+// hg38. a spacing of 64 was slower on all three, and 256 put
+// mtb200 over the cutoff
 const WINDOW: usize = 16;
 const SPACING: u64 = 128;
 
@@ -88,11 +90,11 @@ pub(crate) struct PhraseKeys {
 struct Lcps {
     /// The LCP of the phrase suffix of each rank with the one ranked before
     /// it, and 0 at rank 0.
-    suffixes: RangeMin<u32>,
+    suffixes: RangeMin,
 
     /// The LCP of the suffix of the anchor of each rank with the one ranked
     /// before it, at the rank less one, and 0 at the first.
-    anchors: RangeMin<u32>,
+    anchors: RangeMin,
 
     /// The anchor of each rank, at the rank less one.
     by_rank: Vec<u32>,
@@ -105,13 +107,20 @@ pub(crate) struct PhrasePosition {
     offset: usize,
 }
 
-impl PhraseKeys {
+/// The result of parsing a text: keys that order every suffix, or anchor
+/// ranks that order the runs of equal packed keys.
+pub(crate) enum Parse {
+    Keys(PhraseKeys),
+    Anchors(AnchorTies),
+}
+
+impl Parse {
     /// The phrase keys of `text`, which ends in a byte found nowhere else in
-    /// it.
+    /// it, or the ranks of its anchors where the phrases of its dictionary
+    /// add up to more than a twentieth of it or hold a phrase longer than
+    /// `MAX_PHRASE`.
     ///
-    /// Returns `None` for a text whose phrases of its dictionary add up to
-    /// more than a quarter of it, or hold a phrase longer than `MAX_PHRASE`,
-    /// or whose counts or LCPs do not fit 32 bits.
+    /// Returns `None` for a text whose counts or LCPs do not fit 32 bits.
     pub(crate) fn new(text: &[u8], with_lcp: bool) -> Option<Self> {
         let n = text.len();
         let now = Instant::now();
@@ -126,25 +135,24 @@ impl PhraseKeys {
         };
         let (dictionary, parse) = phrases.dictionary();
         let (base, total) = phrases.bases(&dictionary);
-        // TODO: the cutoff is a guess. the dictionary's phrase suffixes
-        // number 3.6% of n on mtb200, 23.6% on ecoli200 and 95% on CHM13
-        if total > n / 4 || total >= u32::MAX as usize {
-            info!(
-                "Phrase keys: {} distinct phrases of {} hold {total} suffixes, \
-                 too many for a text of {n}",
-                dictionary.len(),
-                m + 1
-            );
-            return None;
-        }
         let longest = dictionary
             .iter()
             .map(|&p| phrases.bytes(p as usize).len())
             .max()
             .unwrap_or(0);
-        if longest > MAX_PHRASE {
-            info!("Phrase keys: a phrase of {longest} bytes, longer than {MAX_PHRASE}");
-            return None;
+        // the cutoff lies between 3.6% of n (mtb200, where phrase keys
+        // win) and 23.6% (ecoli200, where anchors win at 8 and 32
+        // threads)
+        if total > n / 20 || total >= u32::MAX as usize || longest > MAX_PHRASE {
+            info!(
+                "Phrase keys: {} distinct phrases of {} hold {total} suffixes \
+                 with one of {longest} bytes, too much for a text of {n}",
+                dictionary.len(),
+                m + 1
+            );
+            let ties = anchor_ties(text, &anchors, &parse, with_lcp)?;
+            info!("Ranked {m} anchors in {:?}", now.elapsed());
+            return Some(Parse::Anchors(ties));
         }
 
         let phrase_base: Vec<u32> = parse.iter().map(|&d| base[d as usize]).collect();
@@ -177,7 +185,7 @@ impl PhraseKeys {
             dictionary.len(),
             now.elapsed()
         );
-        Some(PhraseKeys {
+        Some(Parse::Keys(PhraseKeys {
             anchors,
             phrase_base,
             suffix_rank,
@@ -186,7 +194,7 @@ impl PhraseKeys {
             radix,
             shift,
             num_buckets,
-        })
+        }))
     }
 }
 
@@ -317,7 +325,7 @@ impl Phrases<'_> {
         base: &[u32],
         total: usize,
         with_lcp: bool,
-    ) -> (Vec<u32>, u64, Option<RangeMin<u32>>) {
+    ) -> (Vec<u32>, u64, Option<RangeMin>) {
         let mut entries: Vec<SuffixEntry> = dictionary
             .par_iter()
             .enumerate()
@@ -552,6 +560,32 @@ fn anchors(text: &[u8]) -> Vec<usize> {
         .collect()
 }
 
+/// The anchor ranks of `text`, from its `parse`.
+fn anchor_ties(
+    text: &[u8],
+    anchors: &[usize],
+    parse: &[u32],
+    with_lcp: bool,
+) -> Option<AnchorTies> {
+    let rank = anchor_ranks(parse);
+    let lcps = match with_lcp {
+        true => {
+            let by_rank = by_rank(&rank);
+            Some(RangeMin::new(anchor_lcps(text, anchors, &rank, &by_rank)?))
+        }
+        false => None,
+    };
+    let runs = Runs::new(text)?;
+    Some(AnchorTies::new(
+        text.len(),
+        WINDOW,
+        anchors,
+        rank,
+        lcps,
+        runs,
+    ))
+}
+
 /// For each anchor in text order, the rank of its suffix among the anchors'
 /// suffixes, from 1, from the `parse`.
 //
@@ -709,7 +743,7 @@ fn double(mut rank: Vec<u32>) -> Vec<u32> {
 
 #[cfg(test)]
 mod test {
-    use super::{PhraseKeys, WINDOW};
+    use super::{Parse, WINDOW};
     use crate::build::KeyScheme;
 
     use fastrand::Rng;
@@ -742,7 +776,9 @@ mod test {
         let mut rng = Rng::with_seed(7);
         for copies in [60, 100, 150] {
             let text = collection(&mut rng, copies);
-            let keys = PhraseKeys::new(&text, true).expect("a repetitive text");
+            let Some(Parse::Keys(keys)) = Parse::new(&text, true) else {
+                panic!("a repetitive text");
+            };
             let mut state = keys.start(&text, 0);
             let mut by_key: Vec<(u64, usize)> = vec![];
             for i in 0..text.len() {

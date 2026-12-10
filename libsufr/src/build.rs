@@ -1,10 +1,10 @@
 use crate::{
+    anchors::AnchorTies,
     error::{show_counts, BuildError},
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
-    phrase::PhraseKeys,
-    runs::Runs,
+    phrase::Parse,
 };
 use libsail::{format::Format, index::Framed};
 use log::{info, warn};
@@ -276,20 +276,24 @@ impl SuffixArrayBuilder {
                 // prefix-free parse is small, as for a collection of similar
                 // genomes, each suffix gets a key of its own (phrase.rs).
                 // otherwise the suffixes keep their packed keys, and
-                // order_ties orders each run of equal keys: by the lengths
-                // of runs of one character where the suffixes open with one
-                // (runs.rs), and by the merge sort otherwise
-                if let Some(scheme) = PhraseKeys::new(text, self.write_lcp) {
-                    return self.build::<W, _>(text, &keep, &scheme, path);
-                }
-                let now = Instant::now();
-                let runs = Runs::new(text);
-                info!(
-                    "Found {} long runs of one character in {:?}",
-                    runs.count(),
-                    now.elapsed()
-                );
-                let scheme = UnmaskedKeys { packing, runs };
+                // order_ties orders each run of equal keys by the ranks of
+                // anchors and the lengths of runs of one character
+                // (anchors.rs), or by the merge sort where a suffix has no
+                // anchor near
+                let anchors = match Parse::new(text, self.write_lcp) {
+                    Some(Parse::Keys(scheme)) => {
+                        return self.build::<W, _>(text, &keep, &scheme, path)
+                    }
+                    Some(Parse::Anchors(anchors)) => {
+                        info!(
+                            "Found {} long runs of one character",
+                            anchors.long_runs()
+                        );
+                        Some(anchors)
+                    }
+                    None => None,
+                };
+                let scheme = UnmaskedKeys { packing, anchors };
                 self.build::<W, _>(text, &keep, &scheme, path)
             }
             Some(mask) => {
@@ -1184,9 +1188,9 @@ pub(super) trait KeyScheme: Sync {
 pub(super) struct UnmaskedKeys {
     pub(super) packing: Packing,
 
-    /// The long runs of one character in the text, which order a run of
-    /// equal keys that opens with a run of one character.
-    pub(super) runs: Runs,
+    /// The ranks of the anchors and the long runs of one character, which
+    /// order a run of equal keys where every suffix has an anchor near.
+    pub(super) anchors: Option<AnchorTies>,
 }
 
 impl KeyScheme for UnmaskedKeys {
@@ -1223,8 +1227,10 @@ impl KeyScheme for UnmaskedKeys {
         lcp: &mut [W],
         lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
     ) {
-        if self.runs.order(text, sa, lcp, lcp_cache) {
-            return;
+        if let Some(anchors) = &self.anchors {
+            if anchors.order(text, sa, lcp) {
+                return;
+            }
         }
         merge_sort(
             text,
@@ -1848,7 +1854,7 @@ fn split_point<W>(keyed: &[(u64, W)]) -> Option<usize> {
 
 /// Sort the suffixes in `out` with their LCPs, using `work`, which
 /// starts with the same suffixes, as scratch space.
-pub(super) fn merge_sort<W: Int>(
+fn merge_sort<W: Int>(
     text: &[u8],
     work_sa: &mut [W],
     work_lcp: &mut [W],
