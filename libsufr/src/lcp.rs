@@ -1,6 +1,7 @@
 //! Functions for LCP computation and caching.
 
 use crate::format::SeedMask;
+use rayon::prelude::*;
 use std::cmp::min;
 
 /// A cache of LCP values for optimized calculation.
@@ -278,6 +279,61 @@ pub fn lcp_scalar(a: &[u8], b: &[u8]) -> usize {
     std::iter::zip(a, b).take_while(|(a, b)| a == b).count()
 }
 
+/// The minimum over any range of a list of values.
+pub(crate) struct RangeMin<T> {
+    values: Vec<T>,
+
+    /// `levels[k][i]` is the minimum of the `2^k` blocks of `BLOCK` values
+    /// from block `i`.
+    levels: Vec<Vec<T>>,
+}
+
+impl<T: Copy + Ord + Send + Sync> RangeMin<T> {
+    // 32 and 128 timed alike on mtb200 and ecoli200 with --write-lcp
+    const BLOCK: usize = 64;
+
+    pub(crate) fn new(values: Vec<T>) -> Self {
+        let blocks: Vec<T> = values
+            .par_chunks(Self::BLOCK)
+            .map(|block| *block.iter().min().unwrap())
+            .collect();
+        let mut levels = vec![blocks];
+        let mut width = 1;
+        while 2 * width <= levels[0].len() {
+            let last = levels.last().unwrap();
+            let next = (0..last.len() - width)
+                .into_par_iter()
+                // 2^12 and 2^16 timed alike on mtb200 and ecoli200, with LCPs
+                .with_min_len(1 << 14)
+                .map(|i| last[i].min(last[i + width]))
+                .collect();
+            levels.push(next);
+            width *= 2;
+        }
+        RangeMin { values, levels }
+    }
+
+    /// The minimum of the values from `lo` through `hi`.
+    #[inline]
+    pub(crate) fn min(&self, lo: usize, hi: usize) -> T {
+        let scan = |a: usize, b: usize| *self.values[a..=b].iter().min().unwrap();
+        let (first, last) = (lo / Self::BLOCK, hi / Self::BLOCK);
+        if first == last {
+            return scan(lo, hi);
+        }
+        let ends =
+            scan(lo, (first + 1) * Self::BLOCK - 1).min(scan(last * Self::BLOCK, hi));
+        if first + 1 == last {
+            return ends;
+        }
+        // the whole blocks between, as two spans of a power of two of them
+        let (a, b) = (first + 1, last - 1);
+        let level = (b - a + 1).ilog2() as usize;
+        let row = &self.levels[level];
+        ends.min(row[a]).min(row[b + 1 - (1 << level)])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,5 +563,17 @@ mod tests {
         assert_eq!(mask_offset(4, &seed_mask), 8);
 
         Ok(())
+    }
+
+    #[test]
+    fn range_min_matches_a_scan() {
+        let values: Vec<u32> = (0..1000u32).map(|i| (i * 7919) % 613).collect();
+        let table = super::RangeMin::new(values.clone());
+        for lo in (0..1000).step_by(37) {
+            for hi in (lo..1000).step_by(29) {
+                let want = *values[lo..=hi].iter().min().unwrap();
+                assert_eq!(table.min(lo, hi), want, "{lo}..={hi}");
+            }
+        }
     }
 }

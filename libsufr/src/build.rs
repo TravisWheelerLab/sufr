@@ -3,6 +3,7 @@ use crate::{
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
+    runs::Runs,
 };
 use libsail::{format::Format, index::Framed};
 use log::{info, warn};
@@ -269,7 +270,21 @@ impl SuffixArrayBuilder {
             bucket_bits(text.len()),
         );
         match &self.seed_mask {
-            None => self.build::<W, _>(text, &keep, &UnmaskedKeys { packing }, path),
+            None => {
+                // without a seed mask the suffixes keep their packed keys,
+                // and order_ties orders each run of equal keys: by the
+                // lengths of runs of one character where the suffixes open
+                // with one (runs.rs), and by the merge sort otherwise
+                let now = Instant::now();
+                let runs = Runs::new(text);
+                info!(
+                    "Found {} long runs of one character in {:?}",
+                    runs.count(),
+                    now.elapsed()
+                );
+                let scheme = UnmaskedKeys { packing, runs };
+                self.build::<W, _>(text, &keep, &scheme, path)
+            }
             Some(mask) => {
                 let scheme = MaskedKeys::new(packing, mask)?;
                 self.build::<W, _>(text, &keep, &scheme, path)
@@ -998,7 +1013,11 @@ const SUM_CHUNK: usize = 1 << 14;
 //
 // TODO: nobody recorded why 8,192. merge_sort used it
 // first, for its nested join.
-const PAR_GRAIN_SIZE: usize = 1 << 13;
+pub(super) const PAR_GRAIN_SIZE: usize = 1 << 13;
+
+/// A run of equal keys longer than this is ordered on all threads.
+// 2^14 and 2^18 timed alike on hg38 and ecoli200
+pub(super) const PAR_RUN_SIZE: usize = 1 << 16;
 
 /// The maximum number of windows that a mask can contain.
 const MAX_WINDOWS: usize = 4;
@@ -1155,6 +1174,10 @@ pub(super) trait KeyScheme: Sync {
 /// its first `chars_per_key` characters.
 pub(super) struct UnmaskedKeys {
     pub(super) packing: Packing,
+
+    /// The long runs of one character in the text, which order a run of
+    /// equal keys that opens with a run of one character.
+    pub(super) runs: Runs,
 }
 
 impl KeyScheme for UnmaskedKeys {
@@ -1186,6 +1209,9 @@ impl KeyScheme for UnmaskedKeys {
         lcp: &mut [W],
         lcp_cache: &ThreadLocal<RefCell<LcpCache>>,
     ) {
+        if self.runs.order(text, sa, lcp, lcp_cache) {
+            return;
+        }
         merge_sort(
             text,
             &mut sa.to_vec(),
@@ -1786,7 +1812,7 @@ fn split_point<W>(keyed: &[(u64, W)]) -> Option<usize> {
 
 /// Sort the suffixes in `out` with their LCPs, using `work`, which
 /// starts with the same suffixes, as scratch space.
-fn merge_sort<W: Int>(
+pub(super) fn merge_sort<W: Int>(
     text: &[u8],
     work_sa: &mut [W],
     work_lcp: &mut [W],
@@ -1958,7 +1984,7 @@ fn merge<W: Int>(
 /// The LCP of the suffixes at `start1` and `start2`, which share their
 /// first `skip` characters, comparing at most `len` characters.
 #[inline(always)]
-fn find_lcp(
+pub(super) fn find_lcp(
     text: &[u8],
     start1: usize,
     start2: usize,
