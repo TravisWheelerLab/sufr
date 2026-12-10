@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T18:53:24.815454088Z",
+  "updated_at": "2026-12-10T19:36:29.534821132Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -79,6 +79,14 @@
       "at": "2026-12-10T18:53:24.81545175Z",
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Single genomes at `327c5e7`: no second cutoff needed\n\n`8464f32` names phrases by sorting them (V1 from the note above); `327c5e7` fixes phrase keys at 14 bucket bits and removes `SUFR_PHRASE_BUCKET_BITS`. Parallel doubling (V2) was skipped. Three interleaved rounds, 32 threads, load 3 to 27, every output identical to 0.9.0's. \"No anchors\" is an uncommitted build of HEAD that names phrases and then skips the anchor tie order.\n\n| Input | 0.9.0 | `anchor-ties` | HEAD | HEAD, no anchors |\n|---|---|---|---|---|\n| CHM13 | 23.2, 22.1, 21.5 s | 20.6, 21.0, 20.8 s | 21.4, 22.5, 21.6 s | 22.3, 23.2, 22.2 s |\n| hg38 `--dna` | 21.8, 20.8, 21.4 s | 21.4, 21.6, 21.6 s | 21.8, 22.2, 21.4 s | 20.9, 22.0, 21.6 s |\n| hg38 | 62.9, 63.2, 62.8 s | 25.9, 25.5, 25.3 s | 25.8, 25.4, 25.5 s | 25.0, 25.5, 26.7 s |\n\nSkipping anchors on single genomes saves nothing: medians within 0.7 s either way, and anchors are ahead on CHM13. HEAD is within about 0.8 s of `anchor-ties` on CHM13 and level on the hg38 inputs. Ranking anchors on CHM13 takes 2.35 s at HEAD, 1.41 s on `anchor-ties`.",
+      "commit": "327c5e7",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "3adcebe8",
+      "at": "2026-12-10T19:36:29.534816963Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## Dropping the word sort or the LCPs from phrase keys, timed at `327c5e7`\n\nD1 reverts `1a11489` (no word sort). D2 sends builds with `--write-lcp` to the anchor path, which stands in for removing the LCPs from phrase keys. catalyst, 32 threads, interleaved, every pair identical. Load 3 to 25, except 58 on the last D2 run.\n\n| Input | HEAD | Variant | Variant's change |\n|---|---|---|---|\n| mtb200 | 6.9, 7.2 s | D1: 8.3, 8.3 s | +1.1 to 1.4 s (+16 to 20%) |\n| mtb2000 | 100.4 s | D1: 112.6 s | +12.1 s (+12%) |\n| mtb200 `--write-lcp` | 9.3, 9.8 s, 2.7 GB | D2: 11.1, 11.6 s, 3.3 GB | +1.7 to 1.8 s (+18%) |\n| mtb2000 `--write-lcp` | 152.7 s, 23.3 GB | D2: 164.5 s, 23.9 GB | +11.8 s (+8%), D2 at load 58 |\n\nRanking phrase suffixes without the word sort: mtb200 1.4 s to 2.5 to 2.7 s, mtb2000 10.9 s to 20.9 s. D2 also uses about twice the CPU time (256 s against 140 s on mtb200), as the anchor path does on every collection.",
       "commit": "327c5e7",
       "branch": "worktree-anchors-plan"
     }
