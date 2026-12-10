@@ -301,7 +301,6 @@ impl SuffixArrayBuilder {
         scheme: &S,
         path: &Path,
     ) -> Result<(), BuildError> {
-        let packing = scheme.packing();
         let output_error = |source| BuildError::Io {
             path: path.to_path_buf(),
             source,
@@ -311,7 +310,7 @@ impl SuffixArrayBuilder {
         // ---
 
         let now = Instant::now();
-        let num_buckets = packing.num_buckets();
+        let num_buckets = scheme.num_buckets();
         // this pass uses for_each and one ThreadLocal
         // histogram per thread in place of fold. fold made
         // a copy of the histogram for each rayon job. at 22
@@ -457,8 +456,7 @@ impl SuffixArrayBuilder {
                         let suffixes = &suffixes[..n];
                         let keys = &keys[..n];
 
-                        let index =
-                            |i: usize| index_of[packing.bucket(keys[i])] - first;
+                        let index = |i: usize| index_of[scheme.bucket(keys[i])] - first;
                         let (suffixes, starts) = counting_sort(suffixes, count, index);
                         let (keys, _) = counting_sort(keys, count, index);
                         for (i, run) in starts.windows(2).enumerate() {
@@ -1140,8 +1138,12 @@ pub(super) trait KeyScheme: Sync {
     /// suffix and to step to the next suffix cheaply.
     type RollingKeyState: Copy;
 
-    /// The packing that the keys of this scheme use.
-    fn packing(&self) -> &Packing;
+    /// The number of distinct bucket numbers.
+    fn num_buckets(&self) -> usize;
+
+    /// The bucket number of a suffix with the key `key`. Buckets are in
+    /// the order of their keys.
+    fn bucket(&self, key: u64) -> usize;
 
     /// The rolling key state of the suffix at `i`.
     fn start(&self, text: &[u8], i: usize) -> Self::RollingKeyState;
@@ -1165,9 +1167,9 @@ pub(super) trait KeyScheme: Sync {
     /// The LCP of the suffixes at `a` and `b`.
     fn lcp(&self, text: &[u8], a: usize, b: usize) -> usize;
 
-    /// The number of key characters of the suffix at `i` that fall inside
-    /// a text of length `text_len`.
-    fn key_chars(&self, text_len: usize, i: usize) -> usize;
+    /// The LCP of the suffixes at `a` and `b`, read from their keys `key_a`
+    /// and `key_b`, which differ.
+    fn key_lcp(&self, text_len: usize, a: (u64, usize), b: (u64, usize)) -> usize;
 }
 
 /// The keys of a build without a seed mask. The key of a suffix contains
@@ -1183,8 +1185,13 @@ pub(super) struct UnmaskedKeys {
 impl KeyScheme for UnmaskedKeys {
     type RollingKeyState = u64;
 
-    fn packing(&self) -> &Packing {
-        &self.packing
+    fn num_buckets(&self) -> usize {
+        self.packing.num_buckets()
+    }
+
+    #[inline(always)]
+    fn bucket(&self, key: u64) -> usize {
+        self.packing.bucket(key)
     }
 
     #[inline(always)]
@@ -1227,8 +1234,17 @@ impl KeyScheme for UnmaskedKeys {
     }
 
     #[inline(always)]
-    fn key_chars(&self, text_len: usize, i: usize) -> usize {
-        text_len - i
+    fn key_lcp(
+        &self,
+        text_len: usize,
+        (key_a, a): (u64, usize),
+        (key_b, b): (u64, usize),
+    ) -> usize {
+        // past the end of the text, a key holds rank 0. a real
+        // character can also have rank 0. the shared count can
+        // then run past the end of the shorter suffix.
+        let shared = self.packing.shared_chars(key_a, key_b);
+        shared.min(text_len - a.max(b))
     }
 }
 
@@ -1361,8 +1377,13 @@ impl KeyScheme for MaskedKeys {
     /// starts `w * chars_per_key` characters later.
     type RollingKeyState = [u64; MAX_WINDOWS];
 
-    fn packing(&self) -> &Packing {
-        &self.packing
+    fn num_buckets(&self) -> usize {
+        self.packing.num_buckets()
+    }
+
+    #[inline(always)]
+    fn bucket(&self, key: u64) -> usize {
+        self.packing.bucket(key)
     }
 
     #[inline(always)]
@@ -1416,6 +1437,21 @@ impl KeyScheme for MaskedKeys {
     }
 
     #[inline(always)]
+    fn key_lcp(
+        &self,
+        text_len: usize,
+        (key_a, a): (u64, usize),
+        (key_b, b): (u64, usize),
+    ) -> usize {
+        let shared = self.packing.shared_chars(key_a, key_b);
+        shared.min(self.key_chars(text_len, a.max(b)))
+    }
+}
+
+impl MaskedKeys {
+    /// The number of key characters of the suffix at `i` that fall inside
+    /// a text of length `text_len`.
+    #[inline(always)]
     fn key_chars(&self, text_len: usize, i: usize) -> usize {
         let last = self.positions[self.positions.len() - 1];
         if i + last < text_len {
@@ -1446,12 +1482,11 @@ fn count_chunk<W: Int, S: KeyScheme>(
     positions: Range<usize>,
     counts: &mut [W],
 ) {
-    let packing = scheme.packing();
     let one = W::from_usize(1);
     let mut state = scheme.start(text, positions.start);
     for i in positions {
         if keep[text[i] as usize] {
-            let count = &mut counts[packing.bucket(scheme.key(&state))];
+            let count = &mut counts[scheme.bucket(scheme.key(&state))];
             *count = *count + one;
         }
         scheme.advance(text, i, &mut state);
@@ -1486,12 +1521,11 @@ fn gather_chunk<W: Int, S: KeyScheme>(
     suffixes: &mut [W],
     keys: &mut [u64],
 ) -> usize {
-    let packing = scheme.packing();
     let mut state = scheme.start(text, positions.start);
     let mut n = 0;
     for i in positions {
         let key = scheme.key(&state);
-        let bucket = packing.bucket(key);
+        let bucket = scheme.bucket(key);
         // with wrapping_sub, one unsigned compare tests
         // lo <= bucket < lo + width. that test gives the
         // same answer for most suffixes in any partition.
@@ -1785,12 +1819,7 @@ fn key_lcp<W: Int, S: KeyScheme>(
     (key_a, a): (u64, W),
     (key_b, b): (u64, W),
 ) -> usize {
-    // past the end of the text, a key holds rank 0. a real
-    // character can also have rank 0. the shared count can
-    // then run past the end of the shorter suffix.
-    let shorter = a.to_usize().max(b.to_usize());
-    let shared = scheme.packing().shared_chars(key_a, key_b);
-    shared.min(scheme.key_chars(text_len, shorter))
+    scheme.key_lcp(text_len, (key_a, a.to_usize()), (key_b, b.to_usize()))
 }
 
 /// Find a change of key near the middle of `keyed`. The result is
