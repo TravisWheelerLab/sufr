@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T20:58:40.89716859Z",
+  "updated_at": "2026-12-10T21:59:39.247191221Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -112,6 +112,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "Jeb decided to keep phrase keys, on the 8-thread result (43 to 47% saved on mtb200 and mtb2000) and the halved CPU time, against about 280 lines and a second key scheme.",
       "commit": "e2508b4",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "0f60b926",
+      "at": "2026-12-10T21:59:39.247187252Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## Tuning check at b25ad2a\n\nA scratch build read each constant and the cutoff divisor from the environment. Every output was byte-identical to the default build of the same input. 32 threads, two runs each, load 25 to 39 of 192 cores. The default ran hg38 in 24.7 to 25.9 s over four runs, so differences under about 1.2 s there are noise.\n\n| Change | mtb200 | ecoli200 | hg38 |\n|---|---|---|---|\n| defaults | 6.6, 6.8 | 11.6, 11.0 | 24.7 to 25.9 |\n| `SPACING` 64 | 8.1, 7.8 | 11.7, 11.7 | 26.9, 27.1 |\n| `SPACING` 256 | 9.3, 9.3 (over the cutoff) | 11.9, 11.8 | 25.8, 24.2 |\n| `WINDOW` 12 | 6.6, 6.6 | 11.0, 11.0 | 24.7, 26.0 |\n| `WINDOW` 24 | 6.6, 6.9 | 11.5, 11.4 | 24.4, 24.6 |\n| `WINDOW` 32 | 6.9, 6.7 | 11.6, 11.1 | 25.1, 24.7 |\n| `SHORT_RUN` 4 | | | 24.8, 24.5 |\n| `SHORT_RUN` 16 | | | 25.7, 24.9 |\n| `LONG_RUN` 32 | | | 24.7, 24.9 |\n| `LONG_RUN` 128 | | | 25.3, 25.6 |\n| `FAR` 1024 | | 11.2, 11.2 | 25.8, 26.2 |\n| `FAR` 16384 | | 11.1, 11.1 | 25.0, 24.8 |\n\nNo constant changed. The comments on them now give these results.\n\nThe cutoff at 8 threads: ecoli200 with anchors took 34.5 and 34.6 s at 2.4 GB peak, and with phrase keys forced 36.9 and 36.6 s at 7.5 GB. The cutoff stays at n/20.\n\nThe sampled estimate: by log timestamps, counting the distinct phrases of hg38 takes about 1 s, inside the 1.2 s spread of the default. I left it out.\n\n0.9.0, for the CHANGELOG: hg38 60.6 s and 12.6 GB peak, against 24.7 to 25.9 s and 14.6 GB now; ecoli200 34.7 s and 2.9 GB, against 11.0 to 11.6 s and 3.3 GB.\n\nTests, comment rewrites, CHANGELOG and README are folded into the four commits on `worktree-anchors-plan`. Each commit builds without warnings and passes `cargo test`. In debug, the whole suite takes 38 s.",
+      "commit": "b25ad2a",
       "branch": "worktree-anchors-plan"
     }
   ],
