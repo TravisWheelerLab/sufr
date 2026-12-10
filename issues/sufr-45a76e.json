@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T20:56:44.247749723Z",
+  "updated_at": "2026-12-10T20:58:40.89716859Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -103,6 +103,14 @@
       "at": "2026-12-10T20:56:44.247744313Z",
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Phrase keys against the anchor path alone, at 32 and 8 threads\n\nOne experiment build of `e2508b4` with an environment variable that sends every text to the anchor path. Interleaved, outputs identical, load 17 to 44.\n\n| Input | Threads | Phrase keys | Anchors only | Phrase keys save |\n|---|---|---|---|---|\n| mtb200 | 32 | 6.8, 6.5 s; 112, 111 s CPU; 2.6 GB | 8.9, 8.8 s; 210, 212 s CPU; 3.3 GB | 25% |\n| mtb200 | 8 | 14.8, 14.8 s; 99 s CPU; 2.4 GB | 26.1, 26.1 s; 192 s CPU; 2.3 GB | 43% |\n| mtb2000 | 32 | 104.4 s; 1,296 s CPU; 22.1 GB | 120.8 s; 2,810 s CPU; 24.7 GB | 14% |\n| mtb2000 | 8 | 176.0 s; 1,175 s CPU; 20.5 GB | 335.2 s; 2,482 s CPU; 20.7 GB | 47% |\n\nPhrase keys use about half the CPU time, so their lead grows as threads fall. With `--write-lcp` at 32 threads (earlier note): mtb200 9.3 to 9.8 s against 11.1 to 11.6 s, mtb2000 152.7 s against 164.5 s. The n/20 cutoff was chosen at 32 threads; at 8 the crossover likely sits higher.",
+      "commit": "e2508b4",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "af7bf455",
+      "at": "2026-12-10T20:58:40.897164761Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "Jeb decided to keep phrase keys, on the 8-thread result (43 to 47% saved on mtb200 and mtb2000) and the halved CPU time, against about 280 lines and a second key scheme.",
       "commit": "e2508b4",
       "branch": "worktree-anchors-plan"
     }
