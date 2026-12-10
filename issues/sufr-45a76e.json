@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T19:36:29.534821132Z",
+  "updated_at": "2026-12-10T19:46:14.269550042Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -88,6 +88,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Dropping the word sort or the LCPs from phrase keys, timed at `327c5e7`\n\nD1 reverts `1a11489` (no word sort). D2 sends builds with `--write-lcp` to the anchor path, which stands in for removing the LCPs from phrase keys. catalyst, 32 threads, interleaved, every pair identical. Load 3 to 25, except 58 on the last D2 run.\n\n| Input | HEAD | Variant | Variant's change |\n|---|---|---|---|\n| mtb200 | 6.9, 7.2 s | D1: 8.3, 8.3 s | +1.1 to 1.4 s (+16 to 20%) |\n| mtb2000 | 100.4 s | D1: 112.6 s | +12.1 s (+12%) |\n| mtb200 `--write-lcp` | 9.3, 9.8 s, 2.7 GB | D2: 11.1, 11.6 s, 3.3 GB | +1.7 to 1.8 s (+18%) |\n| mtb2000 `--write-lcp` | 152.7 s, 23.3 GB | D2: 164.5 s, 23.9 GB | +11.8 s (+8%), D2 at load 58 |\n\nRanking phrase suffixes without the word sort: mtb200 1.4 s to 2.5 to 2.7 s, mtb2000 10.9 s to 20.9 s. D2 also uses about twice the CPU time (256 s against 140 s on mtb200), as the anchor path does on every collection.",
       "commit": "327c5e7",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "93a39ab2",
+      "at": "2026-12-10T19:46:14.2695481Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "The sketch branch is squashed into four commits on `dev`: `5885b06` orders runs of one character, `bdd496f` moves bucket numbers and key LCPs into `KeyScheme`, `a3efc47` adds phrase keys (word sort, LCPs, naming by sorting and 14 bucket bits folded in, cutoff n/4), and `e2508b4` adds the anchor tie order and moves the cutoff to n/20. The tree matches the old tip `327c5e7` except one rewrapped doc comment; the old history is on the local branch `anchors-plan-unsquashed`. Each commit builds without warnings and passes the tests.",
+      "commit": "e2508b4",
       "branch": "worktree-anchors-plan"
     }
   ],
