@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T18:24:17.481985944Z",
+  "updated_at": "2026-12-10T18:53:24.815454088Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -72,6 +72,14 @@
       "author": "Jeb Rosen/3ebcb146",
       "text": "## Anchor tie order back as `e9e5360`, and the variants on top of it\n\n`e9e5360` orders ties by anchor ranks for every text whose distinct phrases hold more than n/20 in phrase suffixes, single genomes included. It ranks whole phrases with a comparison sort of the distinct phrases, then doubles. Two uncommitted variants on top: V1 names phrases by sorting every occurrence on a 16-byte head as `anchor-ties` does, so names come out in byte order and the anchor path needs no second sort; V2 is the doubling on all threads from `c1fee7e`. catalyst, 32 threads, 14 bucket bits, load 2 to 35; every row's outputs identical.\n\n| Input | `e9e5360` | V1 sort naming | V2 parallel doubling | `anchor-ties` |\n|---|---|---|---|---|\n| ecoli200 | 11.7, 11.6 s | 11.7, 11.2 s | 11.4, 11.5 s | 10.9, 11.2 s |\n| CHM13 | 26.9, 28.0 s | 22.2, 21.5 s | 26.9, 26.1 s | 20.6, 20.7 s |\n| hg38 `--dna` | 26.6, 26.6 s | 21.9, 21.7 s | 25.9, 26.6 s | 20.7, 20.8 s |\n| mtb200 | 7.3, 7.1 s | 6.4, 6.5 s | 6.1, 6.2 s | 8.9, 9.0 s |\n| mtb2000 | 102.2 s | 99.7 s | 95.3 s | 124.7 s |\n| ecoli1500 | 114.3 s | 110.1 s | 105.7 s | 111.2 s |\n\nSetup to ranked anchors on CHM13: 7.7 to 8.5 s at `e9e5360`, 2.4 s with V1, 6.8 to 7.4 s with V2, 1.4 s on `anchor-ties`. The comparison sort of 21.7 M distinct whole phrases is the cost V1 removes. On mtb2000 and ecoli1500, V2 cuts ranking by 4 to 5 s.\n\nEven with V1, single genomes pay about 1 s over `anchor-ties`, and earlier batches put 0.9.0 at 19.6 to 19.9 s on CHM13, where the anchor tie order gained nothing.\n\n## Bucket bits, again, at `e9e5360`\n\n| Bits | mtb200 (two runs) | mtb2000 |\n|---|---|---|\n| 12 | 7.7, 7.5 s, 3.0 GB | 105.3 s, 25.1 GB |\n| 14 | 7.2, 7.4 s, 2.6 GB | 102.2 s, 22.0 GB (variant run) |\n| 16 | 8.0, 7.4 s | not run |\n| 18 | 9.5, 9.4 s | 124.0 s |\n| default (20, 22) | 12.9, 13.7 s | 163.9 s (earlier batch) |\n\n14 bits stays the best; 12 uses more memory, 18 and up more time.",
       "commit": "e9e5360",
+      "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "cc9103b4",
+      "at": "2026-12-10T18:53:24.81545175Z",
+      "author": "Jeb Rosen/3ebcb146",
+      "text": "## Single genomes at `327c5e7`: no second cutoff needed\n\n`8464f32` names phrases by sorting them (V1 from the note above); `327c5e7` fixes phrase keys at 14 bucket bits and removes `SUFR_PHRASE_BUCKET_BITS`. Parallel doubling (V2) was skipped. Three interleaved rounds, 32 threads, load 3 to 27, every output identical to 0.9.0's. \"No anchors\" is an uncommitted build of HEAD that names phrases and then skips the anchor tie order.\n\n| Input | 0.9.0 | `anchor-ties` | HEAD | HEAD, no anchors |\n|---|---|---|---|---|\n| CHM13 | 23.2, 22.1, 21.5 s | 20.6, 21.0, 20.8 s | 21.4, 22.5, 21.6 s | 22.3, 23.2, 22.2 s |\n| hg38 `--dna` | 21.8, 20.8, 21.4 s | 21.4, 21.6, 21.6 s | 21.8, 22.2, 21.4 s | 20.9, 22.0, 21.6 s |\n| hg38 | 62.9, 63.2, 62.8 s | 25.9, 25.5, 25.3 s | 25.8, 25.4, 25.5 s | 25.0, 25.5, 26.7 s |\n\nSkipping anchors on single genomes saves nothing: medians within 0.7 s either way, and anchors are ahead on CHM13. HEAD is within about 0.8 s of `anchor-ties` on CHM13 and level on the hg38 inputs. Ranking anchors on CHM13 takes 2.35 s at HEAD, 1.41 s on `anchor-ties`.",
+      "commit": "327c5e7",
       "branch": "worktree-anchors-plan"
     }
   ],
