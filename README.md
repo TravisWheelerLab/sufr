@@ -124,6 +124,12 @@ If they need more, we take one pass per budget.
 The sort takes more memory than that, so the budget does not bound peak memory.
 We write each sorted bucket straight to its place in the output file.
 
+Without `--seed-mask`, we first look for anchors: about one position in 128, chosen by the 16 bytes that follow it.
+We cut the text into phrases at the anchors, as in the prefix-free parse of [Boucher et al. (2019)](https://doi.org/10.1186/s13015-019-0148-5).
+When the phrases of the dictionary, the distinct phrases, add up to at most a quarter of the text and none is longer than 4,096 bytes, as in a collection of strains of one species, we give each suffix a key: the rank of the rest of its phrase, then the rank of the suffix at the anchor that ends the phrase.
+No two suffixes share such a key, so we merge sort nothing.
+Otherwise we keep the packed keys.
+
 The `sufr` CLI writes an output file containing the original sequence data, the sorted suffix array, and other metadata used to generate it, plus the LCP array when given `--write-lcp`.
 For instance, with the _1.fa_ file, the default output file will be _1.sufr_.
 We pass `--write-lcp` here so that the `list` example below can show LCP values:

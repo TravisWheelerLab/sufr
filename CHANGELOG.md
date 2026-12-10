@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sufr create` orders the suffixes inside a long run of one character,
   such as `N`, by the lengths of their runs, so hg38 without `--dna`
   builds significantly faster.
+- `sufr create` sorts a collection of similar genomes, such as strains
+  of one species, on keys from a prefix-free parse that no two suffixes
+  share. Such a collection builds an order of magnitude faster.
 
 ## 0.9.0 - 2026-12-05
 

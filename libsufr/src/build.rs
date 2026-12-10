@@ -3,6 +3,7 @@ use crate::{
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
+    phrase::PhraseKeys,
     runs::Runs,
 };
 use libsail::{format::Format, index::Framed};
@@ -271,10 +272,16 @@ impl SuffixArrayBuilder {
         );
         match &self.seed_mask {
             None => {
-                // without a seed mask the suffixes keep their packed keys,
-                // and order_ties orders each run of equal keys: by the
-                // lengths of runs of one character where the suffixes open
-                // with one (runs.rs), and by the merge sort otherwise
+                // without a seed mask, where the dictionary of the
+                // prefix-free parse is small, as for a collection of similar
+                // genomes, each suffix gets a key of its own (phrase.rs).
+                // otherwise the suffixes keep their packed keys, and
+                // order_ties orders each run of equal keys: by the lengths
+                // of runs of one character where the suffixes open with one
+                // (runs.rs), and by the merge sort otherwise
+                if let Some(scheme) = PhraseKeys::new(text, self.write_lcp) {
+                    return self.build::<W, _>(text, &keep, &scheme, path);
+                }
                 let now = Instant::now();
                 let runs = Runs::new(text);
                 info!(

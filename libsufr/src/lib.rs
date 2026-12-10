@@ -23,6 +23,7 @@ mod error;
 mod format;
 mod io;
 mod lcp;
+mod phrase;
 mod runs;
 mod search;
 mod source;
