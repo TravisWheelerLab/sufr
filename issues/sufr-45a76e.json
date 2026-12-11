@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-10T21:59:39.247191221Z",
+  "updated_at": "2026-12-11T17:59:16.722783143Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -121,6 +121,14 @@
       "text": "## Tuning check at b25ad2a\n\nA scratch build read each constant and the cutoff divisor from the environment. Every output was byte-identical to the default build of the same input. 32 threads, two runs each, load 25 to 39 of 192 cores. The default ran hg38 in 24.7 to 25.9 s over four runs, so differences under about 1.2 s there are noise.\n\n| Change | mtb200 | ecoli200 | hg38 |\n|---|---|---|---|\n| defaults | 6.6, 6.8 | 11.6, 11.0 | 24.7 to 25.9 |\n| `SPACING` 64 | 8.1, 7.8 | 11.7, 11.7 | 26.9, 27.1 |\n| `SPACING` 256 | 9.3, 9.3 (over the cutoff) | 11.9, 11.8 | 25.8, 24.2 |\n| `WINDOW` 12 | 6.6, 6.6 | 11.0, 11.0 | 24.7, 26.0 |\n| `WINDOW` 24 | 6.6, 6.9 | 11.5, 11.4 | 24.4, 24.6 |\n| `WINDOW` 32 | 6.9, 6.7 | 11.6, 11.1 | 25.1, 24.7 |\n| `SHORT_RUN` 4 | | | 24.8, 24.5 |\n| `SHORT_RUN` 16 | | | 25.7, 24.9 |\n| `LONG_RUN` 32 | | | 24.7, 24.9 |\n| `LONG_RUN` 128 | | | 25.3, 25.6 |\n| `FAR` 1024 | | 11.2, 11.2 | 25.8, 26.2 |\n| `FAR` 16384 | | 11.1, 11.1 | 25.0, 24.8 |\n\nNo constant changed. The comments on them now give these results.\n\nThe cutoff at 8 threads: ecoli200 with anchors took 34.5 and 34.6 s at 2.4 GB peak, and with phrase keys forced 36.9 and 36.6 s at 7.5 GB. The cutoff stays at n/20.\n\nThe sampled estimate: by log timestamps, counting the distinct phrases of hg38 takes about 1 s, inside the 1.2 s spread of the default. I left it out.\n\n0.9.0, for the CHANGELOG: hg38 60.6 s and 12.6 GB peak, against 24.7 to 25.9 s and 14.6 GB now; ecoli200 34.7 s and 2.9 GB, against 11.0 to 11.6 s and 3.3 GB.\n\nTests, comment rewrites, CHANGELOG and README are folded into the four commits on `worktree-anchors-plan`. Each commit builds without warnings and passes `cargo test`. In debug, the whole suite takes 38 s.",
       "commit": "b25ad2a",
       "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "c15e4030",
+      "at": "2026-12-11T17:59:16.722779224Z",
+      "author": "Jeb Rosen/e47312b7",
+      "text": "## Ranking phrase suffixes costs the square of a run of one character\n\n`Phrases::sort_suffixes` in `libsufr/src/phrase.rs` (`a69d4d5`, branch `prefix-free-parse`) sorts a group again for every 8 bytes its phrase suffixes share. A run of N holds no anchor, so one phrase holds the whole run, and a run of L bytes costs about L²/8 word reads on one thread. The TODO on that function predicts this. The n/20 cutoff lets such a text through while the run is short next to the text.\n\nInput: 100 copies of a random 1 Mb genome, 20 point changes per copy, one copy given a run of N. catalyst, 32 threads, load 4 to 17, one run each, outputs identical across the three builds.\n\n| Run of N in one copy | dev `9c1c452` | `anchor-ties` `abb360d` | `prefix-free-parse` `a69d4d5` |\n|---|---|---|---|\n| none | 7.25 s | 1.05 s | 0.93 s |\n| 100 kb | 7.09 s | 1.05 s | 12.5 s |\n| 300 kb | 7.32 s | 1.08 s | 103.0 s |\n\nIn the 300 kb build, 102.3 s pass before the log line `Phrase keys: ... distinct phrase suffixes`. A collection of assemblies with gaps of 100 kb or more would pay this.\n\nSame session, same builds: mtb200 54.0, 9.0, 6.4 s (CPU 1,678, 220, 110 s; peak 3.2, 3.3, 2.5 GB); ecoli200 30.2, 11.3, 11.7 s.",
+      "commit": "9c1c452",
+      "branch": "dev"
     }
   ],
   "stamps": {
