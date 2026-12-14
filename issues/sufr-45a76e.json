@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-14T19:34:07.298650552Z",
+  "updated_at": "2026-12-14T19:34:11.991492918Z",
   "closed_at": "2026-12-14T19:34:07.298650552Z",
   "close_reason": "Dropped: `anchor-ties` landed on `dev` instead (`e07a7fe` through `ac07845`, see `sufr-44eae7`). The phrase keys survive on `origin/prefix-free-parse` at `472a388`, based on `b3edac8`; the local branches and worktree are deleted. The parked note gives the final state, the last measurements, and what would make a restart worth it.",
   "resolution": "dropped",
@@ -94,9 +94,10 @@
       "id": "93a39ab2",
       "at": "2026-12-10T19:46:14.2695481Z",
       "author": "Jeb Rosen/3ebcb146",
-      "text": "The sketch branch is squashed into four commits on `dev`: `5885b06` orders runs of one character, `bdd496f` moves bucket numbers and key LCPs into `KeyScheme`, `a3efc47` adds phrase keys (word sort, LCPs, naming by sorting and 14 bucket bits folded in, cutoff n/4), and `e2508b4` adds the anchor tie order and moves the cutoff to n/20. The tree matches the old tip `327c5e7` except one rewrapped doc comment; the old history is on the local branch `anchors-plan-unsquashed`. Each commit builds without warnings and passes the tests.",
+      "text": "The sketch branch is squashed into four commits on `dev`: `5885b06` orders runs of one character, `bdd496f` moves bucket numbers and key LCPs into `KeyScheme`, `a3efc47` adds phrase keys (word sort, LCPs, naming by sorting and 14 bucket bits folded in, cutoff n/4), and `e2508b4` adds the anchor tie order and moves the cutoff to n/20. The tree matches the old tip `327c5e7` except one rewrapped doc comment. The old history was on the local branch `anchors-plan-unsquashed`, deleted when the work was dropped. Each commit builds without warnings and passes the tests.",
       "commit": "e2508b4",
-      "branch": "worktree-anchors-plan"
+      "branch": "worktree-anchors-plan",
+      "edited_at": "2026-12-14T19:34:11.991492374Z"
     },
     {
       "id": "902f2200",
