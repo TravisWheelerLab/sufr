@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-08T23:51:16.991709232Z",
+  "updated_at": "2026-12-14T18:34:16.577626058Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -257,6 +257,14 @@
       "text": "A profile of this branch puts ordering runs of equal keys at about 60% of CPU on mtb200 (`memcmp` in the `Anchors::order` comparator 29%, `Anchors::next` 14%). `sufr-45a76e` sketches keys from the prefix-free parse that leave no runs of equal keys, with measurements against this branch.",
       "commit": "9c1c452",
       "branch": "worktree-anchors-plan"
+    },
+    {
+      "id": "0395d0c0",
+      "at": "2026-12-14T18:34:16.577618409Z",
+      "author": "Jeb Rosen/5e326871",
+      "text": "The cleanup is on branch `anchor-ties-cleanup`, tip `59e7ecf`: a merge commit of `anchor-ties` into `dev` (`e07a7fe`, tree identical to `abb360d`), then six commits.\n\n- `b6eac2d` calls `lcp::lcp` in place of the private `common`, and builds the long-run end LCPs only with `--write-lcp`\n- `ed3b3f0` records in comments what was timed against each constant, marks the whole-suffix sort of the long-run ends as a TODO, and shortens the CHANGELOG entry (no timings; the blank line before 0.9.0's `### Removed` is back)\n- `ea9cc04` replaces three copies of a xorshift generator in tests with `fastrand`\n- `4692c5f` logs when a build drops its anchors and corrects the `order_ties` doc\n- `59e7ecf` makes the README name the two passes over the text and state the fallback to the merge sort accurately\n\nAt `59e7ecf` the 147 tests pass, `cargo fmt` is clean and clippy shows only its two existing warnings. Outputs are byte-identical to `abb360d` on mtb200 with and without `--write-lcp`, hg38 with and without `--dna`, and synthetic collections with N gaps and dense short runs.\n\nTimings, 32 threads, two runs each in both orders, load 54 to 70 from other users:\n\n| Input | `abb360d` | `59e7ecf` |\n|---|---|---|\n| mtb200 `--dna` | 8.7, 8.5 s | 8.8, 8.6 s |\n| hg38 `--dna` | 18.7, 19.1 s | 19.0, 19.0 s |\n| hg38 | 22.4, 22.8 s | 22.5, 22.5 s |\n| mtb200 `--dna --write-lcp` | 10.0, 10.0 s | 10.4, 10.6 s |\n\nA second batch of three alternations of the `--write-lcp` build read 15.5 to 15.6 s against 15.8 to 16.3 s on a busier machine. So `--write-lcp` is about 3% slower, in the same direction in every batch. I did not isolate the cause. The only change on that path is `lcp::lcp` in the LCP walk, which may cost more per call than the word-at-a-time `common` on short matches.",
+      "commit": "59e7ecf",
+      "branch": "anchor-ties-cleanup"
     }
   ],
   "stamps": {
