@@ -1,6 +1,6 @@
 {
   "id": "sufr-44eae7",
-  "title": "Order runs of equal keys by anchor ranks: PR #26 open into dev, awaiting review",
+  "title": "Order runs of equal keys by the ranks of anchors chosen by content",
   "body": "Branch `tie-sample-proto` off `7b49e67`, worktree `~/git/sufr-tie-proto`. Environment variable `SUFR_TIE` picks `dc` or `anchor`; unset keeps the LCP merge. No `--write-lcp`. Done when: both give the same bytes as `7b49e67` on mtb200 and CHM13 and both are timed against it at 32 threads. Follows `sufr-21eba1`.",
   "type": "spike",
   "status": "open",
@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-14T19:19:35.023579594Z",
+  "updated_at": "2026-12-14T19:19:48.696947272Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
