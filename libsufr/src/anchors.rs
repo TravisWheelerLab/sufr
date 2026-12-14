@@ -745,59 +745,44 @@ impl RangeMin {
 mod test {
     use super::{anchor_bits, long_runs, Anchors, RangeMin, Sampling, LONG_RUN};
     use crate::lcp;
+    use fastrand::Rng;
 
-    /// A source of numbers that gives the same ones on every run.
-    struct Random(u64);
-
-    impl Random {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            self.0
-        }
-
-        fn below(&mut self, n: usize) -> usize {
-            (self.next() % n as u64) as usize
-        }
-
-        fn letters(&mut self, alphabet: &[u8], len: usize) -> Vec<u8> {
-            (0..len)
-                .map(|_| alphabet[self.below(alphabet.len())])
-                .collect()
-        }
+    fn letters(random: &mut Rng, alphabet: &[u8], len: usize) -> Vec<u8> {
+        (0..len)
+            .map(|_| alphabet[random.usize(..alphabet.len())])
+            .collect()
     }
 
     /// A text of pieces that repeat, runs of one character and stretches
     /// with a short period, ending in `$`.
-    fn text(random: &mut Random, pieces: usize) -> Vec<u8> {
-        let shared = random.letters(b"ACGT", 600);
+    fn text(random: &mut Rng, pieces: usize) -> Vec<u8> {
+        let shared = letters(random, b"ACGT", 600);
         let mut text = vec![];
         for _ in 0..pieces {
-            match random.below(10) {
+            match random.usize(..10) {
                 0..=2 => {
-                    let c = b"NAT"[random.below(3)];
-                    let len = [8, 9, 21, 63, 64, 65, 200, 200, 700][random.below(9)];
+                    let c = b"NAT"[random.usize(..3)];
+                    let len = [8, 9, 21, 63, 64, 65, 200, 200, 700][random.usize(..9)];
                     text.extend(std::iter::repeat_n(c, len));
                 }
                 3 => {
-                    let unit: &[u8] = [&b"AC"[..], b"ACG", b"NA"][random.below(3)];
-                    let copies = [10, 40, 300][random.below(3)];
+                    let unit: &[u8] = [&b"AC"[..], b"ACG", b"NA"][random.usize(..3)];
+                    let copies = [10, 40, 300][random.usize(..3)];
                     for _ in 0..copies {
                         text.extend_from_slice(unit);
                     }
                 }
                 4..=7 => {
-                    let start = random.below(shared.len() - 100);
-                    let len = 20 + random.below(shared.len() - start - 20);
+                    let start = random.usize(..shared.len() - 100);
+                    let len = 20 + random.usize(..shared.len() - start - 20);
                     text.extend_from_slice(&shared[start..start + len]);
                 }
                 _ => {
-                    let len = 1 + random.below(200);
-                    text.extend(random.letters(b"ACGT", len));
+                    let len = 1 + random.usize(..200);
+                    text.extend(letters(random, b"ACGT", len));
                 }
             }
-            if random.below(6) == 0 {
+            if random.usize(..6) == 0 {
                 text.push(b'%');
             }
         }
@@ -822,14 +807,14 @@ mod test {
 
     #[test]
     fn range_min_matches_a_scan() {
-        let mut random = Random(5);
+        let mut random = Rng::with_seed(5);
         for len in [0, 1, 2, 63, 64, 65, 128, 129, 1000, 5000] {
             let values: Vec<u32> =
-                (0..len).map(|_| random.below(1000) as u32).collect();
+                (0..len).map(|_| random.usize(..1000) as u32).collect();
             let table = RangeMin::new(values.clone());
             for _ in 0..if len == 0 { 0 } else { 3000 } {
-                let lo = random.below(len);
-                let hi = lo + random.below(len - lo);
+                let lo = random.usize(..len);
+                let hi = lo + random.usize(..len - lo);
                 let naive = values[lo..=hi].iter().copied().min().unwrap();
                 assert_eq!(table.min(lo, hi), naive, "{len}: {lo}..={hi}");
             }
@@ -838,7 +823,7 @@ mod test {
 
     #[test]
     fn long_runs_are_all_found() {
-        let mut random = Random(3);
+        let mut random = Rng::with_seed(3);
         for _ in 0..200 {
             let text = text(&mut random, 30);
             let mut naive = vec![];
@@ -869,7 +854,7 @@ mod test {
 
     #[test]
     fn ranks_and_lcps_are_those_of_the_anchors_suffixes() {
-        let mut random = Random(17);
+        let mut random = Rng::with_seed(17);
         for round in 0..60 {
             let text = text(&mut random, 40);
             for sampling in samplings() {
@@ -901,7 +886,7 @@ mod test {
 
     #[test]
     fn runs_of_equal_keys_come_out_in_suffix_order() {
-        let mut random = Random(29);
+        let mut random = Rng::with_seed(29);
         let mut ordered = 0;
         let mut left = 0;
         for round in 0..60 {
@@ -963,7 +948,7 @@ mod test {
 
     #[test]
     fn a_run_is_ordered_without_lcps() {
-        let mut random = Random(41);
+        let mut random = Rng::with_seed(41);
         let text = text(&mut random, 80);
         let anchors = Anchors::new(&text, false).unwrap();
         assert!(anchors.lcps.is_none());

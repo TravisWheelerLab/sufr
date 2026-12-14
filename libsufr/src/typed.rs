@@ -582,6 +582,7 @@ mod tests {
         source::{DiskSource, MemorySource, Source},
         SuffixArrayBuilder,
     };
+    use fastrand::Rng;
     use pretty_assertions::assert_eq;
     use std::sync::OnceLock;
     use tempfile::{NamedTempFile, TempDir};
@@ -646,33 +647,16 @@ mod tests {
         Ok(())
     }
 
-    /// A small deterministic generator (xorshift64*) so the test needs no
-    /// random-number crate
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 >> 12;
-            self.0 ^= self.0 << 25;
-            self.0 ^= self.0 >> 27;
-            self.0.wrapping_mul(0x2545F4914F6CDD1D)
-        }
-
-        fn below(&mut self, n: usize) -> usize {
-            (self.next() % n as u64) as usize
-        }
-    }
-
     fn random_text(rng: &mut Rng) -> Vec<u8> {
         let mut text = vec![];
         for rec in 0..3 {
             if rec > 0 {
                 text.push(b'%');
             }
-            let len = 300 + rng.below(400);
-            text.extend((0..len).map(|_| b"ACGT"[rng.below(4)]));
+            let len = 300 + rng.usize(..400);
+            text.extend((0..len).map(|_| b"ACGT"[rng.usize(..4)]));
             // A few Ns so some suffixes are skipped in DNA mode
-            let at = rng.below(len - 5);
+            let at = rng.usize(..len - 5);
             let start = text.len() - len + at;
             for b in text[start..start + 4].iter_mut() {
                 *b = b'N';
@@ -737,7 +721,7 @@ mod tests {
 
     #[test]
     fn subsample_without_lcp_matches_definition_and_lcp_version() -> Result<()> {
-        let mut rng = Rng(11);
+        let mut rng = Rng::with_seed(11);
         let text = random_text(&mut rng);
 
         // Seed-mask index, query-time MQL shorter than the weight
