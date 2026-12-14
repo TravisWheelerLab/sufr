@@ -51,25 +51,40 @@ pub(crate) struct Sampling {
 impl Default for Sampling {
     fn default() -> Self {
         Sampling {
+            // windows of 12 to 32 bytes timed alike on ecoli200
+            // and hg38
             window: 16,
+            // one in 64 timed slower and one in 256 no faster,
+            // on mtb200 and CHM13
             spacing: 128,
+            // 1,024 and 16,384 timed alike on ecoli200 and hg38
             far: 4096,
         }
     }
 }
 
 /// A run of one character this long is looked up in a table, not counted.
+// 32 and 128 timed alike on hg38
 const LONG_RUN: usize = 64;
 
 /// The suffixes of a run of equal keys are taken by the lengths of their
 /// runs of one character when the first of them opens with this many of it.
+// 4 and 16 timed alike on hg38
 const SHORT_RUN: usize = 8;
 
 /// A run of equal keys with more suffixes than this that have no anchor
 /// near is left to the merge sort.
+//
+// the suffixes of hg38 that open with N hold 516 such
+// suffixes. at 512 hg38 took 59 s and at 1,024 and above
+// 23 s, so 1,024 leaves a factor of 2. CHM13 and hs1 have
+// no run with more than 100. on a synthetic text of low
+// complexity records the merge sort beat the anchors from
+// 500 such suffixes on, by 2 to 2.4 times
 const MOST_FAR: usize = 1024;
 
 /// A run of equal keys longer than this is ordered on all threads.
+// 2^14, 2^16 and 2^18 timed alike on mtb200, ecoli200 and hg38
 const PARALLEL: usize = 1 << 16;
 
 /// The anchors of a text with the ranks of their suffixes, and its long
@@ -264,6 +279,8 @@ impl Anchors {
         let long_runs = long_runs(text);
         // The suffixes that start at the end of each long run, in order.
         let mut by_end: Vec<u32> = (0..long_runs.len() as u32).collect();
+        // TODO: whole suffixes are compared, so many long runs followed
+        // by the same long repeat read that repeat at every comparison
         by_end.par_sort_unstable_by(|&a, &b| {
             text[long_runs[a as usize].1..].cmp(&text[long_runs[b as usize].1..])
         });
