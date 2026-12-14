@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-14T19:34:11.991492918Z",
+  "updated_at": "2026-12-14T19:50:50.810583799Z",
   "closed_at": "2026-12-14T19:34:07.298650552Z",
   "close_reason": "Dropped: `anchor-ties` landed on `dev` instead (`e07a7fe` through `ac07845`, see `sufr-44eae7`). The phrase keys survive on `origin/prefix-free-parse` at `472a388`, based on `b3edac8`; the local branches and worktree are deleted. The parked note gives the final state, the last measurements, and what would make a restart worth it.",
   "resolution": "dropped",
@@ -127,9 +127,10 @@
       "id": "c15e4030",
       "at": "2026-12-11T17:59:16.722779224Z",
       "author": "Jeb Rosen/e47312b7",
-      "text": "## Ranking phrase suffixes costs the square of a run of one character\n\n`Phrases::sort_suffixes` in `libsufr/src/phrase.rs` (`a69d4d5`, branch `prefix-free-parse`) sorts a group again for every 8 bytes its phrase suffixes share. A run of N holds no anchor, so one phrase holds the whole run, and a run of L bytes costs about L²/8 word reads on one thread. The TODO on that function predicts this. The n/20 cutoff lets such a text through while the run is short next to the text.\n\nInput: 100 copies of a random 1 Mb genome, 20 point changes per copy, one copy given a run of N. catalyst, 32 threads, load 4 to 17, one run each, outputs identical across the three builds.\n\n| Run of N in one copy | dev `9c1c452` | `anchor-ties` `abb360d` | `prefix-free-parse` `a69d4d5` |\n|---|---|---|---|\n| none | 7.25 s | 1.05 s | 0.93 s |\n| 100 kb | 7.09 s | 1.05 s | 12.5 s |\n| 300 kb | 7.32 s | 1.08 s | 103.0 s |\n\nIn the 300 kb build, 102.3 s pass before the log line `Phrase keys: ... distinct phrase suffixes`. A collection of assemblies with gaps of 100 kb or more would pay this.\n\nSame session, same builds: mtb200 54.0, 9.0, 6.4 s (CPU 1,678, 220, 110 s; peak 3.2, 3.3, 2.5 GB); ecoli200 30.2, 11.3, 11.7 s.",
+      "text": "## Ranking phrase suffixes costs the square of a run of one character\n\n`Phrases::sort_suffixes` in `libsufr/src/phrase.rs` sorts a group again for every 8 bytes its phrase suffixes share. A run of N holds no anchor, so one phrase holds the whole run, and a run of L bytes costs about L²/8 word reads on one thread. The TODO on that function predicts this. The n/20 cutoff lets such a text through while the run is short next to the text. Measured at `a69d4d5`, a local commit since deleted; `sort_suffixes` still works this way on `origin/prefix-free-parse` at `472a388`.\n\nInput: 100 copies of a random 1 Mb genome, 20 point changes per copy, one copy given a run of N. catalyst, 32 threads, load 4 to 17, one run each, outputs identical across the three builds.\n\n| Run of N in one copy | dev `9c1c452` | `anchor-ties` `abb360d` | `prefix-free-parse` `a69d4d5` |\n|---|---|---|---|\n| none | 7.25 s | 1.05 s | 0.93 s |\n| 100 kb | 7.09 s | 1.05 s | 12.5 s |\n| 300 kb | 7.32 s | 1.08 s | 103.0 s |\n\nIn the 300 kb build, 102.3 s pass before the log line `Phrase keys: ... distinct phrase suffixes`. A collection of assemblies with gaps of 100 kb or more would pay this.\n\nSame session, same builds: mtb200 54.0, 9.0, 6.4 s (CPU 1,678, 220, 110 s; peak 3.2, 3.3, 2.5 GB); ecoli200 30.2, 11.3, 11.7 s.",
       "commit": "9c1c452",
-      "branch": "dev"
+      "branch": "dev",
+      "edited_at": "2026-12-14T19:50:50.810583176Z"
     },
     {
       "id": "71ba46ab",
