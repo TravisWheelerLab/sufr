@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-14T20:26:46.418476184Z",
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-14T20:11:46.418476184Z",
+  "updated_at": "2026-12-14T20:24:18.736367426Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -74,6 +74,14 @@
       "commit": "92c262c",
       "branch": "in-memory-build-methods",
       "deleted_at": "2026-12-08T20:58:17.245175455Z"
+    },
+    {
+      "id": "09d75891",
+      "at": "2026-12-14T20:24:18.736364061Z",
+      "author": "Jeb Rosen/2f032038",
+      "text": "Rewritten at Jeb's request as two commits on `dev` at `ac07845`, on the local branch `in-memory-split` (worktree `.claude/worktrees/in-memory-split` on catalyst), not pushed:\n\n- `bd4cfbe` makes `from_sequences` public and removes `from_data`.\n- `9768d43` adds `build_in_memory`.\n\nWith `from_data` gone, `check_data` and `BuildError::Data` were dropped. `from_sequences` builds the text itself, so only an empty list can be wrong, and a build returns the new `BuildError::NoSequences` for it. `Output`, `Sink`, `Rest` and `Place` are ported from `d0de50a` unchanged. 163 tests pass in release, with and without `unstable`, and 107 `libsufr` tests in debug. PR #25 still points at `d0de50a`.",
+      "commit": "9768d43",
+      "branch": "in-memory-split"
     }
   ],
   "stamps": {
