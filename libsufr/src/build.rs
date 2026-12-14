@@ -291,12 +291,18 @@ impl SuffixArrayBuilder {
                     .anchors
                     .then(|| Anchors::new(text, self.write_lcp))
                     .flatten();
-                if let Some(anchors) = &anchors {
-                    let (count, long_runs) = anchors.counts();
-                    info!(
-                        "Ranked {count} anchors and {long_runs} long runs of one character in {:?}",
-                        now.elapsed()
-                    );
+                match &anchors {
+                    Some(anchors) => {
+                        let (count, long_runs) = anchors.counts();
+                        info!(
+                            "Ranked {count} anchors and {long_runs} long runs of one character in {:?}",
+                            now.elapsed()
+                        );
+                    }
+                    None if self.anchors => {
+                        info!("No anchors: a count or an LCP does not fit 32 bits")
+                    }
+                    None => {}
                 }
                 self.build::<W, _>(
                     text,
@@ -1168,8 +1174,8 @@ pub(super) trait KeyScheme: Sync {
     /// The key of the suffix that `state` is at.
     fn key(&self, state: &Self::RollingKeyState) -> u64;
 
-    /// Order a run of suffixes with equal keys, and give each suffix after
-    /// the first its LCP with the one before it.
+    /// Order a run of suffixes with equal keys. When the build writes LCPs,
+    /// give each suffix after the first its LCP with the one before it.
     fn order_ties<W: Int>(
         &self,
         text: &[u8],
