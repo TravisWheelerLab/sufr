@@ -3,7 +3,7 @@
   "title": "Order runs of equal keys by the ranks of anchors chosen by content",
   "body": "Branch `tie-sample-proto` off `7b49e67`, worktree `~/git/sufr-tie-proto`. Environment variable `SUFR_TIE` picks `dc` or `anchor`; unset keeps the LCP merge. No `--write-lcp`. Done when: both give the same bytes as `7b49e67` on mtb200 and CHM13 and both are timed against it at 32 threads. Follows `sufr-21eba1`.",
   "type": "spike",
-  "status": "open",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-14T19:19:48.696947272Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-14T19:19:48.734780322Z",
+  "closed_at": "2026-12-14T19:19:48.734780322Z",
+  "close_reason": "Landed on `dev`: `e07a7fe` merges `anchor-ties` into `dev`, and six cleanup commits follow it up to `ac07845`. The last note lists the commits, the checks and the timings. Left open elsewhere: `--write-lcp` on mtb200 is about 3% slower than `anchor-ties` alone, and the sort of the long-run ends still compares whole suffixes (a TODO in `anchors.rs`).",
+  "resolution": "done",
   "notes": [
     {
       "id": "9cc8fba6",
@@ -281,6 +281,9 @@
       "commit": "7b49e67",
       "branch": "tie-sample-proto"
     },
-    "closed": null
+    "closed": {
+      "commit": "ac07845",
+      "branch": "anchor-ties-cleanup"
+    }
   }
 }
