@@ -18,6 +18,7 @@
 //! * Jack Roddy <jroddy@arizona.edu>
 //! * Travis Wheeler <twheeler@arizona.edu>
 
+mod anchors;
 mod build;
 mod error;
 mod format;
