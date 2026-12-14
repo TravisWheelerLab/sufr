@@ -13,9 +13,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-05T19:42:31.600332046Z",
-  "updated_at": "2026-12-14T18:55:20.031734014Z",
+  "updated_at": "2026-12-14T18:55:25.908986992Z",
   "closed_at": "2026-12-14T18:34:16.751013872Z",
-  "close_reason": "Every finding is fixed or answered on `anchor-ties-cleanup` (tip `59e7ecf`); the note above gives the outcome of each. The inline `UnmaskedKeys` setup in `construct` stays as it was.",
+  "close_reason": "Every finding is fixed or answered on `anchor-ties-cleanup` (tip `ac07845`); the note above gives the outcome of each. The inline `UnmaskedKeys` setup in `construct` stays as it was.",
   "resolution": "done",
   "notes": [
     {
