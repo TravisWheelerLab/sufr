@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-05T19:42:31.600332046Z",
-  "updated_at": "2026-12-14T18:55:25.908986992Z",
+  "updated_at": "2026-12-14T19:11:26.957751975Z",
   "closed_at": "2026-12-14T18:34:16.751013872Z",
   "close_reason": "Every finding is fixed or answered on `anchor-ties-cleanup` (tip `ac07845`); the note above gives the outcome of each. The inline `UnmaskedKeys` setup in `construct` stays as it was.",
   "resolution": "done",
@@ -22,10 +22,10 @@
       "id": "1a0a769c",
       "at": "2026-12-14T18:34:16.714302268Z",
       "author": "Jeb Rosen/5e326871",
-      "text": "Findings of the review and where each ended up, on `anchor-ties-cleanup` at `ac07845`:\n\n| Finding | Outcome |\n|---|---|\n| `common` is a scalar LCP | replaced by `lcp::lcp` in `fb5498d`; `--write-lcp` on mtb200 is about 3% slower, see the notes on `sufr-44eae7` |\n| `order_ties` doc promises every LCP | doc corrected in `696b529` |\n| `UnmaskedKeys` setup inline, silent drop of anchors | a log line says when anchors are dropped (`696b529`); the setup stays inline in `construct` |\n| `PARALLEL` against `PAR_GRAIN_SIZE` | 2^14 to 2^18 timed alike, so the value stays; see the notes on `sufr-44eae7` |\n| seven constants with no timing | the five that were timed carry their results in comments, `MOST_FAR` and `PARALLEL` were timed (`411bf11`) |\n| two passes over the text not named as a cost | both READMEs name them (`ac07845`) |\n| three copies of a xorshift generator in tests | replaced by `fastrand` (`40179a0`) |\n| does `oracle.rs` reach the run-length path | yes: its table has runs of 12,000 and 9,000 A, runs of 1,200 N, and a run ending at a record boundary |",
+      "text": "Findings of the review and where each ended up, on `anchor-ties-cleanup` at `7e0d72b`:\n\n| Finding | Outcome |\n|---|---|\n| `common` is a scalar LCP | replaced by `lcp::lcp` in `770d25a`; `--write-lcp` on mtb200 is about 3% slower, see the notes on `sufr-44eae7` |\n| `order_ties` doc promises every LCP | doc corrected in `0c736ea` |\n| `UnmaskedKeys` setup inline, silent drop of anchors | a log line says when anchors are dropped (`0c736ea`); the setup stays inline in `construct` |\n| `PARALLEL` against `PAR_GRAIN_SIZE` | 2^14 to 2^18 timed alike, so the value stays; see the notes on `sufr-44eae7` |\n| seven constants with no timing | the five that were timed carry their results in comments, `MOST_FAR` and `PARALLEL` were timed (`f4705d1`) |\n| two passes over the text not named as a cost | both READMEs name them (`7e0d72b`) |\n| three copies of a xorshift generator in tests | replaced by `fastrand` (`885c1b3`) |\n| does `oracle.rs` reach the run-length path | yes: its table has runs of 12,000 and 9,000 A, runs of 1,200 N, and a run ending at a record boundary |",
       "commit": "59e7ecf",
       "branch": "anchor-ties-cleanup",
-      "edited_at": "2026-12-14T18:55:20.031733554Z"
+      "edited_at": "2026-12-14T19:11:26.957751573Z"
     }
   ],
   "stamps": {
