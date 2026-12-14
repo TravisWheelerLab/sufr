@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-08T23:51:13.242383493Z",
-  "updated_at": "2026-12-14T18:34:28.010156962Z",
+  "updated_at": "2026-12-14T19:19:48.659935786Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -134,9 +134,10 @@
       "id": "71ba46ab",
       "at": "2026-12-14T18:34:28.010151356Z",
       "author": "Jeb Rosen/5e326871",
-      "text": "Parked. We are merging `anchor-ties` with a cleanup (`anchor-ties-cleanup`, see `sufr-44eae7`) and not the phrase keys.\n\nFinal state of branch `prefix-free-parse`, tip `472a388`, on `dev` at `b3edac8`: the phrase-key scheme; a `MAX_PHRASE` bound of 4,096 bytes, past which a build uses the anchor ties (the quadratic phrase-suffix sort in the note above no longer applies); the run-length ordering folded into the anchor order as on `anchor-ties`; and a non-generic `RangeMin`.\n\nLast measurements against `anchor-ties` at `abb360d`, 32 threads, two runs each, load 16 to 52 from other users:\n\n| Input | `abb360d` | `472a388` |\n|---|---|---|\n| mtb200 `--dna` | 9.2, 8.6 s | 6.8, 6.5 s |\n| hg38 | 22.9, 22.3 s | 24.1, 24.3 s |\n| hs1 `--dna` | 19.3, 19.7 s | 21.0, 21.7 s |\n\nThe gain, about 25%, applies to collections of near-identical genomes. On single human genomes the branch is 1 to 2 s slower; the likely cause is the dictionary it builds before it falls back to the anchors, which I did not profile.\n\nIt costs `phrase.rs` (about 800 lines), a change to the `KeyScheme` interface, and a cutoff of n/20 tuned on three inputs.\n\nIt would be worth restarting if a collection shows the equal-key ordering still dominating on `anchor-ties`, or with a cheap early exit for single genomes, such as counting distinct phrases on a sample of the text before sorting all of them.",
+      "text": "Parked. `anchor-ties` landed on `dev` with a cleanup (`ac07845`, see `sufr-44eae7`), and the phrase keys did not.\n\nFinal state of branch `prefix-free-parse`, tip `472a388`, on `dev` at `b3edac8`: the phrase-key scheme; a `MAX_PHRASE` bound of 4,096 bytes, past which a build uses the anchor ties (the quadratic phrase-suffix sort in the note above no longer applies); the run-length ordering folded into the anchor order as on `anchor-ties`; and a non-generic `RangeMin`. It does not contain the cleanup commits on `dev`, so a restart needs a rebase onto `dev`.\n\nLast measurements against `anchor-ties` at `abb360d`, 32 threads, two runs each, load 16 to 52 from other users:\n\n| Input | `abb360d` | `472a388` |\n|---|---|---|\n| mtb200 `--dna` | 9.2, 8.6 s | 6.8, 6.5 s |\n| hg38 | 22.9, 22.3 s | 24.1, 24.3 s |\n| hs1 `--dna` | 19.3, 19.7 s | 21.0, 21.7 s |\n\nThe gain, about 25%, applies to collections of near-identical genomes. On single human genomes the branch is 1 to 2 s slower; the likely cause is the dictionary it builds before it falls back to the anchors, which I did not profile.\n\nIt costs `phrase.rs` (about 800 lines), a change to the `KeyScheme` interface, and a cutoff of n/20 tuned on three inputs.\n\nIt would be worth restarting if a collection shows the equal-key ordering still dominating on `anchor-ties`, or with a cheap early exit for single genomes, such as counting distinct phrases on a sample of the text before sorting all of them.",
       "commit": "59e7ecf",
-      "branch": "anchor-ties-cleanup"
+      "branch": "anchor-ties-cleanup",
+      "edited_at": "2026-12-14T19:19:48.659935262Z"
     }
   ],
   "stamps": {
