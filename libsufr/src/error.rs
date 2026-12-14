@@ -66,6 +66,10 @@ pub enum BuildError {
         /// The number of times it occurs in the sequences.
         count: u64,
     },
+
+    /// [`crate::SuffixArrayBuilder::from_sequences`] was given no
+    /// sequence.
+    NoSequences,
 }
 
 impl Display for BuildError {
@@ -129,6 +133,7 @@ impl Display for BuildError {
                     show_byte(*delimiter)
                 )
             }
+            BuildError::NoSequences => write!(f, "no sequence was given"),
         }
     }
 }
@@ -141,7 +146,8 @@ impl Error for BuildError {
             BuildError::MaskLength { .. }
             | BuildError::Alphabet { .. }
             | BuildError::DelimiterBelowSentinel { .. }
-            | BuildError::DelimiterInSequence { .. } => None,
+            | BuildError::DelimiterInSequence { .. }
+            | BuildError::NoSequences => None,
         }
     }
 }

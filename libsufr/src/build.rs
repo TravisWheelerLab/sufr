@@ -45,7 +45,8 @@ const RARE_ONE_IN: u64 = 1_000_000;
 
 /// Configuration and construction of a _.sufr_ file.
 ///
-/// Start from a sequence file with [`SuffixArrayBuilder::from_sequence_file`],
+/// Start from a sequence file with [`SuffixArrayBuilder::from_sequence_file`]
+/// or from sequences in memory with [`SuffixArrayBuilder::from_sequences`],
 /// set options, then write the file with [`SuffixArrayBuilder::build_to_file`].
 pub struct SuffixArrayBuilder {
     text: Vec<u8>,
@@ -105,22 +106,53 @@ impl SuffixArrayBuilder {
         Ok(Self::new(data.seq, sequences))
     }
 
-    /// A builder for `text`, whose `sequences` are given by start position
-    /// and name, with a delimiter between each two that follows the rules
-    /// of [`SuffixArrayBuilder::from_sequence_file`].
+    /// A builder for sequences in memory, each given by name and bytes,
+    /// joined by `sequence_delimiter` as [`Self::from_sequence_file`]
+    /// joins the records of a FASTA file, under the same rules.
     ///
-    /// `text` must end in the sentinel `$`, and `sequences` must be sorted
-    /// by start with the first at 0. Neither is checked, and a text that
-    /// breaks either can give a wrong file rather than an error.
-    #[cfg(feature = "unstable")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "unstable")))]
-    pub fn from_data(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {
-        Self::new(text, sequences)
+    /// A build returns [`BuildError::NoSequences`] when no sequence is
+    /// given.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libsufr::{SuffixArray, SuffixArrayBuilder};
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let dir = tempfile::tempdir()?;
+    /// # let path = dir.path().join("two.sufr");
+    /// let sequences = [("first", "ACGTNNACGT"), ("second", "GGATC")];
+    /// SuffixArrayBuilder::from_sequences(sequences, b'%').build_to_file(&path)?;
+    ///
+    /// // the text is "ACGTNNACGT%GGATC$"
+    /// let suffix_array = SuffixArray::open(&path)?;
+    /// assert_eq!(suffix_array.search(b"ACGT")?.suffixes()?, [6, 0]);
+    /// assert_eq!(suffix_array.search(b"GGATC")?.suffixes()?, [11]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn from_sequences<N, S>(
+        sequences: impl IntoIterator<Item = (N, S)>,
+        sequence_delimiter: u8,
+    ) -> Self
+    where
+        N: Into<String>,
+        S: AsRef<[u8]>,
+    {
+        let mut text = Vec::new();
+        let mut starts = Vec::new();
+        for (name, sequence) in sequences {
+            if !starts.is_empty() {
+                text.push(sequence_delimiter);
+            }
+            starts.push((text.len(), name.into()));
+            text.extend_from_slice(sequence.as_ref());
+        }
+        text.push(SENTINEL_CHARACTER);
+        Self::new(text, starts)
     }
 
     pub(crate) fn new(text: Vec<u8>, sequences: Vec<(usize, String)>) -> Self {
-        // TODO: validate text and sequences?
-        // - sequences should be sorted, first starting at 0, length < text.len(), no duplicates. If empty, default?
         Self {
             text,
             sequences,
@@ -235,6 +267,9 @@ impl SuffixArrayBuilder {
     /// Build the suffix array of the text with `W` per suffix and LCP and
     /// write it to `path`.
     fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
+        if self.sequences.is_empty() {
+            return Err(BuildError::NoSequences);
+        }
         let mut text = mem::take(&mut self.text);
         let delimiter = delimiter(&text, &self.sequences);
         if let Some(delimiter) = delimiter.filter(|&b| b < SENTINEL_CHARACTER) {
@@ -266,9 +301,7 @@ impl SuffixArrayBuilder {
             let joined = text[self.sequences[1].0 - 1];
             let expected = self.sequences.len() as u64 - 1
                 + u64::from(joined == SENTINEL_CHARACTER);
-            // a text from from_data can break its contract
-            // and hold fewer delimiters than expected
-            let count = counts[joined as usize].saturating_sub(expected);
+            let count = counts[joined as usize] - expected;
             if count > 0 {
                 return Err(BuildError::DelimiterInSequence {
                     delimiter: given,

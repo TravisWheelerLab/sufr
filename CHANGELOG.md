@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Add `SuffixArrayBuilder::from_sequences`, which builds from named
+  sequences in memory instead of a FASTA file.
+
 ### Changed
 
 - `sufr create` orders suffixes that share long prefixes by the ranks of
@@ -15,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one character, such as `N`, build faster. Peak memory rises, and a
   single genome with `--write-lcp` can build more slowly. The output is
   unchanged.
+
+### Removed
+
+- Remove `SuffixArrayBuilder::from_data`, which needed the `unstable`
+  feature. Use `from_sequences`.
 
 ## 0.9.0 - 2026-12-05
 
