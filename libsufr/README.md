@@ -11,7 +11,7 @@ The basic ideas are as follow:
 * Count the suffixes in each bucket of leading characters.
 * Sort the buckets in parallel. Within a bucket, sort the suffixes by a 64-bit key holding their first characters, and merge sort only the suffixes whose keys are equal. Threads that finish their buckets share the work of a bucket of more than 8,192 suffixes.
 * Write each sorted bucket to its place in the output. The buckets cover nonoverlapping ranges of the suffix array, so the build never merges the whole array.
-* Produce a binary-encoded output file with the text, the suffix array, the LCP array when asked for (`with_write_lcp`), and other metadata.
+* Produce a binary-encoded output file with the text, the suffix array, the LCP array when asked for (`with_write_lcp`), and other metadata (`build_to_file`), or keep the same arrays in memory as a `SuffixArray` that can be searched (`build_in_memory`).
 
 Some advantages to this algorithm:
 

@@ -39,3 +39,21 @@ fn a_failed_build_leaves_the_old_path_and_no_other_file() -> Result<()> {
     assert_eq!(fs::read(out.join("old"))?, b"old");
     Ok(())
 }
+
+// the build creates its file before it checks the text
+#[test]
+fn a_refused_text_leaves_the_old_file_and_no_other_file() -> Result<()> {
+    let dir = tempdir()?;
+    let out = dir.path().join("out.sufr");
+    fs::write(&out, b"old")?;
+    let result =
+        SuffixArrayBuilder::from_sequences([("one", "AC%GT"), ("two", "GG")], b'%')
+            .build_to_file(&out);
+    assert!(matches!(
+        result,
+        Err(BuildError::DelimiterInSequence { .. })
+    ));
+    assert_eq!(names(dir.path())?, ["out.sufr"]);
+    assert_eq!(fs::read(&out)?, b"old");
+    Ok(())
+}

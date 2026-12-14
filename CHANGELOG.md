@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `SuffixArrayBuilder::from_sequences`, which builds from named
   sequences in memory instead of a FASTA file.
+- Add `SuffixArrayBuilder::build_in_memory`, which returns a
+  `SuffixArray` that can be searched and writes no file.
 
 ### Changed
 

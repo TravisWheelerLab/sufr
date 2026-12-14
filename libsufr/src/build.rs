@@ -4,6 +4,7 @@ use crate::{
     format::{Header, SeedMask, SoftMask, OUTFILE_VERSION},
     io::{as_bytes, write_all_at, Int},
     lcp::{masked_lcp, suffix_lcp, LcpCache},
+    SuffixArray,
 };
 use libsail::{format::Format, index::Framed};
 use log::{info, warn};
@@ -43,11 +44,13 @@ const STOP_CODE: u8 = b'*';
 /// bytes of the text.
 const RARE_ONE_IN: u64 = 1_000_000;
 
-/// Configuration and construction of a _.sufr_ file.
+/// Configuration and construction of a suffix array.
 ///
 /// Start from a sequence file with [`SuffixArrayBuilder::from_sequence_file`]
 /// or from sequences in memory with [`SuffixArrayBuilder::from_sequences`],
-/// set options, then write the file with [`SuffixArrayBuilder::build_to_file`].
+/// and set options. Then write a _.sufr_ file with
+/// [`SuffixArrayBuilder::build_to_file`], or keep the suffix array in memory
+/// with [`SuffixArrayBuilder::build_in_memory`].
 pub struct SuffixArrayBuilder {
     text: Vec<u8>,
     sequences: Vec<(usize, String)>,
@@ -256,17 +259,83 @@ impl SuffixArrayBuilder {
     /// Build the suffix array and write it to `path`.
     pub fn build_to_file(self, path: impl AsRef<Path>) -> Result<(), BuildError> {
         let path = path.as_ref();
-        let fits_u32 = (self.text.len() as u64) < u32::MAX as u64 && !self.force_64bit;
-        if fits_u32 {
-            self.construct::<u32>(path)
+        let create_error = |source| BuildError::Io {
+            path: path.to_path_buf(),
+            source,
+        };
+        if self.fits_u32() {
+            let output = Output::<u32>::create(path).map_err(create_error)?;
+            self.construct(output)?;
         } else {
-            self.construct::<u64>(path)
+            let output = Output::<u64>::create(path).map_err(create_error)?;
+            self.construct(output)?;
+        }
+        Ok(())
+    }
+
+    /// Build the suffix array and keep it in memory, with the text and,
+    /// under [`Self::with_write_lcp`], the LCP array. No file is written.
+    ///
+    /// The [`SuffixArray`] takes the same queries as one opened from a
+    /// _.sufr_ file. It holds the text, and 4 bytes for each suffix, or 8
+    /// when the text is 4 GiB or longer. An LCP array takes as much
+    /// again. While the build runs, the sort also holds its buffers, and
+    /// [`Self::with_memory_budget`] sets their size.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libsufr::SuffixArrayBuilder;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let sequences = [("first", "ACGTNNACGT"), ("second", "GGATC")];
+    /// let suffix_array = SuffixArrayBuilder::from_sequences(sequences, b'%')
+    ///     .with_write_lcp(true)
+    ///     .build_in_memory()?;
+    ///
+    /// // the text is "ACGTNNACGT%GGATC$"
+    /// assert_eq!(suffix_array.search(b"ACGT")?.suffixes()?, [6, 0]);
+    ///
+    /// // after '$' and '%GGATC$', the suffixes at 6 and 0 share 'ACGT'
+    /// assert_eq!(suffix_array.suffixes(2..4)?, [6, 0]);
+    /// assert_eq!(suffix_array.lcps(2..4)?, [0, 4]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn build_in_memory(self) -> Result<SuffixArray, BuildError> {
+        if self.fits_u32() {
+            self.in_memory::<u32>()
+        } else {
+            self.in_memory::<u64>()
         }
     }
 
+    /// Whether a suffix and an LCP each fit 4 bytes.
+    fn fits_u32(&self) -> bool {
+        (self.text.len() as u64) < u32::MAX as u64 && !self.force_64bit
+    }
+
+    /// Build the suffix array with `W` per suffix and LCP and keep it in
+    /// memory.
+    fn in_memory<W: Int>(self) -> Result<SuffixArray, BuildError> {
+        let write_lcp = self.write_lcp;
+        let (mut suffixes, mut lcps) = (vec![], vec![]);
+        let output = Output::<W>::Memory {
+            suffixes: &mut suffixes,
+            lcps: write_lcp.then_some(&mut lcps),
+        };
+        let (header, text) = self.construct(output)?;
+        let lcps = write_lcp.then_some(lcps);
+        Ok(SuffixArray::in_memory(header, text, suffixes, lcps))
+    }
+
     /// Build the suffix array of the text with `W` per suffix and LCP and
-    /// write it to `path`.
-    fn construct<W: Int>(mut self, path: &Path) -> Result<(), BuildError> {
+    /// put it in `output`. The header and the text, as the build rewrote
+    /// it, are returned.
+    fn construct<W: Int>(
+        mut self,
+        output: Output<'_, W>,
+    ) -> Result<(Header, Vec<u8>), BuildError> {
         if self.sequences.is_empty() {
             return Err(BuildError::NoSequences);
         }
@@ -285,7 +354,8 @@ impl SuffixArrayBuilder {
             Some(allowed_table(&codes, delimiter))
         };
         let normalized = normalize(&mut text, self.soft_mask, allowed.as_ref());
-        let text = text.as_slice();
+        let normalized_text = text;
+        let text = normalized_text.as_slice();
         if let (Some(allowed), Some(at)) = (&allowed, normalized.first_refused) {
             let (record, position) = record_at(&self.sequences, at);
             return Err(BuildError::Alphabet {
@@ -317,7 +387,7 @@ impl SuffixArrayBuilder {
             counts.map(|count| count > 0),
             bucket_bits(text.len()),
         );
-        match &self.seed_mask {
+        let header = match &self.seed_mask {
             None => {
                 let now = Instant::now();
                 let anchors = self
@@ -341,28 +411,32 @@ impl SuffixArrayBuilder {
                     text,
                     &keep,
                     &UnmaskedKeys { packing, anchors },
-                    path,
-                )
+                    output,
+                )?
             }
             Some(mask) => {
                 let scheme = MaskedKeys::new(packing, mask)?;
-                self.build::<W, _>(text, &keep, &scheme, path)
+                self.build::<W, _>(text, &keep, &scheme, output)?
             }
-        }
+        };
+        Ok((header, normalized_text))
     }
 
     /// Build the suffix array of `text` with the keys of `scheme` and
-    /// write it to `path`.
+    /// put it in `output`. The header is returned.
     fn build<W: Int, S: KeyScheme>(
         self,
         text: &[u8],
         keep: &[bool; 256],
         scheme: &S,
-        path: &Path,
-    ) -> Result<(), BuildError> {
+        mut output: Output<'_, W>,
+    ) -> Result<Header, BuildError> {
         let packing = scheme.packing();
+        // a build in memory makes no I/O error, so its empty path is
+        // never shown
+        let output_path = output.path();
         let output_error = |source| BuildError::Io {
-            path: path.to_path_buf(),
+            path: output_path.clone(),
             source,
         };
         let bmi2 = has_bmi2();
@@ -456,9 +530,7 @@ impl SuffixArrayBuilder {
         header.set_positions(self.write_lcp);
 
         let now = Instant::now();
-        let partial = Partial::new(path);
-        let file = File::create(&partial.path).map_err(output_error)?;
-        write_all_at(&file, text, header.text_pos as u64).map_err(output_error)?;
+        output.prepare(text, &header).map_err(output_error)?;
 
         // ---
 
@@ -483,7 +555,8 @@ impl SuffixArrayBuilder {
             let count = partition.len();
             let lo = buckets[first];
             let width = buckets[partition.end - 1] + 1 - lo;
-            let slots = buffer.slots(ranges[partition].iter().map(Range::len));
+            let slots = buffer.slots(ranges[partition.clone()].iter().map(Range::len));
+            let outputs = output.split(&ranges[partition]);
 
             // for_each_init allocates the buffers once for
             // each rayon job. a job can hold many chunks.
@@ -540,22 +613,12 @@ impl SuffixArrayBuilder {
             let lcp_cache: ThreadLocal<RefCell<LcpCache>> = ThreadLocal::new();
             let sorted = gathered
                 .into_par_iter()
-                .enumerate()
-                .map(|(i, (suffixes, keys))| -> io::Result<(usize, usize)> {
-                    let range = &ranges[first + i];
+                .zip(outputs)
+                .map(|((suffixes, keys), out)| -> io::Result<(usize, usize)> {
                     let len = suffixes.len();
                     let (sa, lcp) =
                         sort_bucket(text, scheme, suffixes, keys, &lcp_cache);
-
-                    let offset = range.start * mem::size_of::<W>();
-                    write_all_at(
-                        &file,
-                        as_bytes(&sa),
-                        (header.suffix_array_pos + offset) as u64,
-                    )?;
-                    if let Some(lcp_pos) = header.lcp_pos {
-                        write_all_at(&file, as_bytes(&lcp), (lcp_pos + offset) as u64)?;
-                    }
+                    out.write(&header, &sa, &lcp)?;
                     Ok((sa[0].to_usize(), sa[len - 1].to_usize()))
                 })
                 .collect::<io::Result<Vec<_>>>()
@@ -576,7 +639,7 @@ impl SuffixArrayBuilder {
         // before it. sort_bucket takes one bucket and sets
         // its first LCP to 0. this pass writes the
         // correct value.
-        if let Some(lcp_pos) = header.lcp_pos {
+        if header.lcp_pos.is_some() {
             let first_lcps: Vec<W> = (1..first_suffixes.len())
                 .into_par_iter()
                 .map(|i| {
@@ -585,21 +648,201 @@ impl SuffixArrayBuilder {
                 })
                 .collect();
             for (range, first_lcp) in ranges.iter().skip(1).zip(first_lcps) {
-                let at = lcp_pos + range.start * mem::size_of::<W>();
-                write_all_at(&file, as_bytes(&[first_lcp]), at as u64)
+                output
+                    .set_lcp(&header, range.start, first_lcp)
                     .map_err(output_error)?;
             }
         }
 
-        header.write(&file).map_err(output_error)?;
-        partial.rename_to(path).map_err(output_error)?;
-        info!(
-            "Wrote suffix array to '{}' in {:?}",
-            path.display(),
-            now.elapsed()
-        );
+        output.finish(&header, now).map_err(output_error)?;
+        Ok(header)
+    }
+}
+
+/// Where a build puts the suffix array and the LCP array: a _.sufr_
+/// file, with the header and the text, or vectors in memory.
+enum Output<'a, W> {
+    File {
+        path: &'a Path,
+        partial: Partial,
+        file: File,
+    },
+
+    /// These vectors, with `lcps` given when the build makes an LCP
+    /// array.
+    Memory {
+        suffixes: &'a mut Vec<W>,
+        lcps: Option<&'a mut Vec<W>>,
+    },
+}
+
+impl<'a, W: Int> Output<'a, W> {
+    /// An output that writes a partial file beside `path` and moves it to
+    /// `path` when the build finishes.
+    fn create(path: &'a Path) -> io::Result<Self> {
+        let partial = Partial::new(path);
+        let file = File::create(&partial.path)?;
+        Ok(Output::File {
+            path,
+            partial,
+            file,
+        })
+    }
+
+    /// The path of the output file, or an empty path for a build in
+    /// memory.
+    fn path(&self) -> PathBuf {
+        match self {
+            Output::File { path, .. } => path.to_path_buf(),
+            Output::Memory { .. } => PathBuf::new(),
+        }
+    }
+
+    /// Make the output ready for the arrays that `header` describes:
+    /// write `text` to the file, or size the vectors.
+    fn prepare(&mut self, text: &[u8], header: &Header) -> io::Result<()> {
+        match self {
+            Output::File { file, .. } => {
+                write_all_at(file, text, header.text_pos as u64)
+            }
+            Output::Memory { suffixes, lcps } => {
+                **suffixes = vec![W::default(); header.num_suffixes];
+                if let Some(lcps) = lcps {
+                    **lcps = vec![W::default(); header.num_suffixes];
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The outputs of the buckets at `ranges`, which follow one another.
+    fn split(&mut self, ranges: &[Range<usize>]) -> Vec<BucketOutput<'_, W>> {
+        match self {
+            Output::File { file, .. } => {
+                let file = &*file;
+                ranges
+                    .iter()
+                    .map(|ranks| BucketOutput::File {
+                        file,
+                        rank: ranks.start,
+                    })
+                    .collect()
+            }
+            Output::Memory { suffixes, lcps } => {
+                let (Some(first), Some(last)) = (ranges.first(), ranges.last()) else {
+                    return vec![];
+                };
+                let ranks = first.start..last.end;
+                let mut suffixes = &mut suffixes[ranks.clone()];
+                let mut lcps = lcps.as_mut().map(|lcps| &mut lcps[ranks]);
+                ranges
+                    .iter()
+                    .map(|ranks| BucketOutput::Memory {
+                        suffixes: take_front(&mut suffixes, ranks.len()),
+                        lcps: lcps.as_mut().map(|lcps| take_front(lcps, ranks.len())),
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// Set the LCP at `rank` to `lcp`.
+    fn set_lcp(&mut self, header: &Header, rank: usize, lcp: W) -> io::Result<()> {
+        match self {
+            Output::File { file, .. } => {
+                let Some(lcp_pos) = header.lcp_pos else {
+                    return Ok(());
+                };
+                let at = lcp_pos + rank * mem::size_of::<W>();
+                write_all_at(file, as_bytes(&[lcp]), at as u64)
+            }
+            Output::Memory { lcps, .. } => {
+                if let Some(lcps) = lcps {
+                    lcps[rank] = lcp;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Finish the output that `header` describes: write the header and
+    /// move the file to its path, or leave the vectors as they are. The
+    /// log gives the time since `prepared_at`.
+    fn finish(self, header: &Header, prepared_at: Instant) -> io::Result<()> {
+        match self {
+            Output::File {
+                path,
+                partial,
+                file,
+            } => {
+                header.write(&file)?;
+                partial.rename_to(path)?;
+                info!(
+                    "Wrote suffix array to '{}' in {:?}",
+                    path.display(),
+                    prepared_at.elapsed()
+                );
+            }
+            Output::Memory { .. } => {
+                info!(
+                    "Built suffix array in memory in {:?}",
+                    prepared_at.elapsed()
+                );
+            }
+        }
         Ok(())
     }
+}
+
+/// Where one bucket's suffixes and LCPs go: the file, at the offset of
+/// the bucket's first rank, or its own stretch of the vectors.
+enum BucketOutput<'a, W> {
+    File {
+        file: &'a File,
+        rank: usize,
+    },
+    Memory {
+        suffixes: &'a mut [W],
+        lcps: Option<&'a mut [W]>,
+    },
+}
+
+impl<W: Int> BucketOutput<'_, W> {
+    /// Put a bucket's sorted `suffixes` and their `lcps` in place, in
+    /// the layout of `header`.
+    fn write(self, header: &Header, suffixes: &[W], lcps: &[W]) -> io::Result<()> {
+        match self {
+            BucketOutput::File { file, rank } => {
+                let offset = rank * mem::size_of::<W>();
+                write_all_at(
+                    file,
+                    as_bytes(suffixes),
+                    (header.suffix_array_pos + offset) as u64,
+                )?;
+                if let Some(lcp_pos) = header.lcp_pos {
+                    write_all_at(file, as_bytes(lcps), (lcp_pos + offset) as u64)?;
+                }
+                Ok(())
+            }
+            BucketOutput::Memory {
+                suffixes: to,
+                lcps: lcps_to,
+            } => {
+                to.copy_from_slice(suffixes);
+                if let Some(lcps_to) = lcps_to {
+                    lcps_to.copy_from_slice(lcps);
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Cut the first `len` values off `rest` and return them.
+fn take_front<'a, W>(rest: &mut &'a mut [W], len: usize) -> &'a mut [W] {
+    let (front, back) = mem::take(rest).split_at_mut(len);
+    *rest = back;
+    front
 }
 
 /// The file in the output's directory that a build writes, then renames to
