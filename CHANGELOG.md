@@ -9,19 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `sufr create` orders suffixes that share long prefixes without reading
-  all that they share. Before it sorts, it marks about one position in
-  128 of the text as an anchor and ranks the suffixes that start at the
-  anchors. It then compares two suffixes with equal keys as far as their
-  next anchor and, past that, by the ranks of those anchors. It orders
-  the suffixes inside a long run of one character, such as `N`, by the
-  lengths of their runs. The merge sort still orders a build with a seed
-  mask, and any run of equal keys with no anchor near. With 32 threads,
-  200 *M. tuberculosis* genomes build in 9 s, against 53 s in 0.9.0, and
-  2,000 of them in 127 s, against 948 s; hg38 without `--dna` builds in
-  26 s, against 54 s, and T2T-CHM13 in 21 s, against 22 s. With
-  `--write-lcp`, hg38 `--dna` builds in 26 s, against 24 s. Peak memory
-  rises by up to 2.5 GB in the builds we measured. The output is
+- `sufr create` orders suffixes that share long prefixes by the ranks of
+  anchors, positions chosen by their content, instead of reading all that
+  they share. Collections of similar genomes and texts with long runs of
+  one character, such as `N`, build faster. Peak memory rises, and a
+  single genome with `--write-lcp` can build more slowly. The output is
   unchanged.
 
 ## 0.9.0 - 2026-12-05
@@ -105,6 +97,7 @@ that 0.8.0 wrote.
   faster, and the output is unchanged.
 - `sufr create` drops spaces, tabs and other whitespace inside a
   sequence. 0.8.0 kept spaces and tabs in the text.
+
 ### Removed
 
 - (breaking) Remove `sufr create --num-partitions` (`-n`) and

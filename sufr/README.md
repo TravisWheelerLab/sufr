@@ -119,9 +119,11 @@ In a first pass, we count the suffixes in each bucket of leading characters.
 We sort each bucket by its keys, which leaves runs of suffixes whose keys are equal.
 When a bucket holds more than 8,192 suffixes, threads that are free share the work of sorting it.
 To order those runs without reading far into the text, we first mark about one position in 128 as an anchor and rank the suffixes that start at the anchors.
+Marking the anchors hashes every byte of the text, and finding long runs of one character probes it at every 32nd byte, so a build makes two more passes over the text.
 We then compare two suffixes of a run as far as their next anchor, and after that by the ranks of those anchors.
-We order the suffixes inside a long run of one character, such as `N`, by the lengths of their runs.
-With `--seed-mask`, and for a run that has no anchor near, we merge sort the run.
+We order suffixes that open with a run of one character, such as `N`, by the lengths of their runs, and then by what follows.
+With `--seed-mask`, we merge sort every run.
+Without it, we merge sort a run that holds a suffix with no anchor within 4,096 bytes, except that a run of one character may hold up to 1,024 of them.
 `--memory-budget` sets how many bytes of suffixes and keys we gather in one pass over the text.
 If they need more, we take one pass per budget.
 The sort takes more memory than that, so the budget does not bound peak memory.
