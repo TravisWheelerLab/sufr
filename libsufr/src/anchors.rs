@@ -29,7 +29,7 @@
 //! would each be compared to the end of the run. Those are ordered by the
 //! lengths of their runs instead: see [`Anchors::order`].
 
-use crate::{build::PAR_GRAIN_SIZE, io::Int};
+use crate::{build::PAR_GRAIN_SIZE, io::Int, lcp};
 use rayon::prelude::*;
 use std::{
     cmp::Ordering,
@@ -93,8 +93,9 @@ pub(crate) struct Anchors {
     /// For each long run, the place of the suffix that starts at its end
     /// among those of all long runs.
     end_place: Vec<u32>,
-    /// The LCP of each of those suffixes with the one placed before it.
-    end_lcps: RangeMin,
+    /// The LCP of each of those suffixes with the one placed before it,
+    /// held when the build writes LCPs.
+    end_lcps: Option<RangeMin>,
     /// Whether the lengths of runs fit the codes that `order` sorts by.
     use_runs: bool,
 }
@@ -247,7 +248,7 @@ impl Anchors {
                             false => 0,
                         };
                         let (a, b) = (starts[i], starts[by_rank[place - 1] as usize]);
-                        l += common(&text[a + l..], &text[b + l..]);
+                        l += lcp::lcp(&text[a + l..], &text[b + l..], None);
                         out.push((place as u32, fit(l)));
                     }
                     out
@@ -270,20 +271,22 @@ impl Anchors {
         for (place, &run) in by_end.iter().enumerate() {
             end_place[run as usize] = place as u32;
         }
-        let end_lcps = RangeMin::new(
-            (0..by_end.len())
-                .into_par_iter()
-                .with_min_len(PAR_GRAIN_SIZE)
-                .map(|place| match place {
-                    0 => 0,
-                    _ => {
-                        let a = long_runs[by_end[place - 1] as usize].1;
-                        let b = long_runs[by_end[place] as usize].1;
-                        fit(common(&text[a..], &text[b..]))
-                    }
-                })
-                .collect(),
-        );
+        let end_lcps = with_lcp.then(|| {
+            RangeMin::new(
+                (0..by_end.len())
+                    .into_par_iter()
+                    .with_min_len(PAR_GRAIN_SIZE)
+                    .map(|place| match place {
+                        0 => 0,
+                        _ => {
+                            let a = long_runs[by_end[place - 1] as usize].1;
+                            let b = long_runs[by_end[place] as usize].1;
+                            fit(lcp::lcp(&text[a..], &text[b..], None))
+                        }
+                    })
+                    .collect(),
+            )
+        });
         if overflow.load(Relaxed) {
             return None;
         }
@@ -366,7 +369,7 @@ impl Anchors {
     /// after the first its LCP with the one before it in `lcp`, and the
     /// first 0.
     ///
-    /// Returns `false`, with `sa` and `lcp` as they were, for a run that
+    /// Returns `false`, with `sa` and `lcp_out` as they were, for a run that
     /// the merge sort should order: one with suffixes that have no anchor
     /// near.
     ///
@@ -388,7 +391,7 @@ impl Anchors {
         &self,
         text: &[u8],
         sa: &mut [W],
-        lcp: &mut [W],
+        lcp_out: &mut [W],
     ) -> bool {
         let n = text.len();
         let window = self.window;
@@ -473,15 +476,18 @@ impl Anchors {
                 let skip = length(x.1);
                 if x.2 == LONG {
                     // the places of the ends rise along the run
-                    let ends = self.end_lcps.min(x.3 as usize + 1, y.3 as usize);
+                    // end_lcps is held whenever lcps is
+                    let ends = self.end_lcps.as_ref().unwrap();
+                    let ends = ends.min(x.3 as usize + 1, y.3 as usize);
                     return skip + ends as usize;
                 }
                 let (a, b) = rest(x, y);
                 if x.2 == FAR || y.2 == FAR {
-                    return skip + common(a, b);
+                    return skip + lcp::lcp(a, b, None);
                 }
                 let reach = x.2.min(y.2) as usize + window;
-                let same = common(&a[..reach.min(a.len())], &b[..reach.min(b.len())]);
+                let same =
+                    lcp::lcp(&a[..reach.min(a.len())], &b[..reach.min(b.len())], None);
                 if same < reach {
                     return skip + same;
                 }
@@ -489,17 +495,17 @@ impl Anchors {
                 let anchors = lcps.min(x.3 as usize, y.3 as usize - 1);
                 skip + x.2 as usize + anchors as usize
             };
-            lcp[0] = W::default();
+            lcp_out[0] = W::default();
             if run.len() > PARALLEL {
                 let values: Vec<W> = (1..run.len())
                     .into_par_iter()
                     .with_min_len(PAR_GRAIN_SIZE)
                     .map(|k| W::from_usize(shared(&run[k - 1], &run[k])))
                     .collect();
-                lcp[1..].copy_from_slice(&values);
+                lcp_out[1..].copy_from_slice(&values);
             } else {
                 for k in 1..run.len() {
-                    lcp[k] = W::from_usize(shared(&run[k - 1], &run[k]));
+                    lcp_out[k] = W::from_usize(shared(&run[k - 1], &run[k]));
                 }
             }
         }
@@ -663,25 +669,6 @@ fn long_runs(text: &[u8]) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// The number of leading bytes that two slices share.
-#[inline]
-fn common(a: &[u8], b: &[u8]) -> usize {
-    let len = a.len().min(b.len());
-    let mut i = 0;
-    while i + 8 <= len {
-        let x = u64::from_le_bytes(a[i..i + 8].try_into().unwrap());
-        let y = u64::from_le_bytes(b[i..i + 8].try_into().unwrap());
-        if x != y {
-            return i + ((x ^ y).trailing_zeros() / 8) as usize;
-        }
-        i += 8;
-    }
-    while i < len && a[i] == b[i] {
-        i += 1;
-    }
-    i
-}
-
 /// The minimum over any range of a list of values: a table of the minima
 /// of blocks of 64 over each power of two of blocks, and a scan inside the
 /// two blocks at the ends of the range.
@@ -739,9 +726,8 @@ impl RangeMin {
 
 #[cfg(test)]
 mod test {
-    use super::{
-        anchor_bits, common, long_runs, Anchors, RangeMin, Sampling, LONG_RUN,
-    };
+    use super::{anchor_bits, long_runs, Anchors, RangeMin, Sampling, LONG_RUN};
+    use crate::lcp;
 
     /// A source of numbers that gives the same ones on every run.
     struct Random(u64);
@@ -818,21 +804,6 @@ mod test {
     }
 
     #[test]
-    fn common_counts_shared_leading_bytes() {
-        let mut random = Random(11);
-        for _ in 0..2000 {
-            let len = random.below(40);
-            let a = random.letters(b"AC", len);
-            let mut b = a.clone();
-            b.truncate(random.below(a.len() + 1));
-            let extra = random.below(20);
-            b.extend(random.letters(b"AC", extra));
-            let naive = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-            assert_eq!(common(&a, &b), naive);
-        }
-    }
-
-    #[test]
     fn range_min_matches_a_scan() {
         let mut random = Random(5);
         for len in [0, 1, 2, 63, 64, 65, 128, 129, 1000, 5000] {
@@ -903,7 +874,7 @@ mod test {
                     assert_eq!(anchors.rank[i] as usize, place + 1, "{label}");
                     if place > 0 {
                         let before = &text[starts[sorted[place - 1]]..];
-                        let shared = common(before, &text[starts[i]..]);
+                        let shared = lcp::lcp(before, &text[starts[i]..], None);
                         assert_eq!(lcps.values[place] as usize, shared, "{label}");
                     }
                 }
@@ -959,7 +930,11 @@ mod test {
                     for k in 1..sa.len() {
                         let a = &text[sa[k - 1] as usize..];
                         let b = &text[sa[k] as usize..];
-                        assert_eq!(lcp[k] as usize, common(a, b), "{label}, at {k}");
+                        assert_eq!(
+                            lcp[k] as usize,
+                            lcp::lcp(a, b, None),
+                            "{label}, at {k}"
+                        );
                     }
                 }
             }
