@@ -1,0 +1,28 @@
+{
+  "id": "sufr-0e4dfe",
+  "title": "The anchors' LCP walk is about 3% slower with --write-lcp since it calls lcp::lcp",
+  "body": "`Anchors::with_sampling` in `libsufr/src/anchors.rs` walks the anchors in text order and calls `lcp::lcp(a, b, None)` for each, with `--write-lcp`, to fill the LCP table of the anchors. `fb5498d` made that call in place of Travis's private `common`, which read 8 bytes at a time. `lcp::lcp` reads with AVX2 or NEON where the CPU has them.\n\nOn mtb200 with `--dna --write-lcp`, 32 threads, `dev` at `ac07845` took 10.4 and 10.6 s against 10.0 and 10.0 s for `abb360d`, which has `common`. A second batch of three alternations read 15.8 to 16.3 s against 15.5 to 15.6 s on a busier machine. Other inputs were level. The load from other users was 54 to 70, so the difference is small and has the same sign in every batch.\n\nI did not isolate the cause. The walk compares short matches, so the per-call dispatch of `lcp::lcp` may cost more than `common`'s word loop.\n\n## Open\n\n- Whether to time the walk alone, with `common` and with `lcp::lcp`, on a quiet machine.\n- If the cost is real, whether the walk should call a short-match path first, or keep a local word-at-a-time copy, which the review `sufr-ec1ef9` had asked to remove.",
+  "type": "bug",
+  "status": "open",
+  "priority": 3,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-14T19:20:09.989955351Z",
+  "updated_at": "2026-12-14T19:20:09.989955351Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ac07845",
+      "branch": "anchor-ties-cleanup"
+    },
+    "closed": null
+  }
+}
