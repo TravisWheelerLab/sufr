@@ -1,0 +1,28 @@
+{
+  "id": "sufr-e47705",
+  "title": "The sort of the ends of long runs compares whole suffixes",
+  "body": "`Anchors::with_sampling` in `libsufr/src/anchors.rs` sorts the suffixes that start at the end of each long run of one character with `text[end..].cmp(text[end..])`, so each comparison reads as far as the two suffixes agree. A TODO on that sort says so.\n\nA collection of near-identical genomes that each carry many N gaps with identical flanks makes the comparisons long. On 100 genomes of 200 kb with 100 gaps each (10,000 long runs) the whole `Anchors::new` took 0.17 s on 8 threads; at 40,000 runs it took 0.47 s against 0.22 s with no gaps. By the cost model (runs times log runs times how far the flanks agree) it needs many genomes with many gaps and agreement over megabases before it shows in a build of minutes. I have not built such an input.\n\n## Proposal\n\nSort the ends with the anchors, as `Anchors::order` already orders ties. Two ends that agree to their first anchor compare by the bytes up to that anchor and its window, then by its rank. An end with no anchor within `FAR` keeps the full comparison. With `--write-lcp`, the LCP of neighbours is the distance plus the anchor LCP table. About 30 lines.\n\n## Out of scope\n\nA radix or multikey sort does not help: these suffixes agree for kilobytes, so the distinguishing prefix is long however they are sorted.\n\n## Open\n\n- Whether a real scaffolded collection shows the cost. Until then this is not worth doing.",
+  "type": "feature",
+  "status": "open",
+  "priority": 4,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-14T19:20:10.030409244Z",
+  "updated_at": "2026-12-14T19:20:10.030409244Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ac07845",
+      "branch": "anchor-ties-cleanup"
+    },
+    "closed": null
+  }
+}
