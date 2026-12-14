@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T10:00:13.995511455Z",
-  "updated_at": "2026-12-14T18:34:16.577626058Z",
+  "updated_at": "2026-12-14T18:34:16.669785746Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -263,6 +263,14 @@
       "at": "2026-12-14T18:34:16.577618409Z",
       "author": "Jeb Rosen/5e326871",
       "text": "The cleanup is on branch `anchor-ties-cleanup`, tip `59e7ecf`: a merge commit of `anchor-ties` into `dev` (`e07a7fe`, tree identical to `abb360d`), then six commits.\n\n- `b6eac2d` calls `lcp::lcp` in place of the private `common`, and builds the long-run end LCPs only with `--write-lcp`\n- `ed3b3f0` records in comments what was timed against each constant, marks the whole-suffix sort of the long-run ends as a TODO, and shortens the CHANGELOG entry (no timings; the blank line before 0.9.0's `### Removed` is back)\n- `ea9cc04` replaces three copies of a xorshift generator in tests with `fastrand`\n- `4692c5f` logs when a build drops its anchors and corrects the `order_ties` doc\n- `59e7ecf` makes the README name the two passes over the text and state the fallback to the merge sort accurately\n\nAt `59e7ecf` the 147 tests pass, `cargo fmt` is clean and clippy shows only its two existing warnings. Outputs are byte-identical to `abb360d` on mtb200 with and without `--write-lcp`, hg38 with and without `--dna`, and synthetic collections with N gaps and dense short runs.\n\nTimings, 32 threads, two runs each in both orders, load 54 to 70 from other users:\n\n| Input | `abb360d` | `59e7ecf` |\n|---|---|---|\n| mtb200 `--dna` | 8.7, 8.5 s | 8.8, 8.6 s |\n| hg38 `--dna` | 18.7, 19.1 s | 19.0, 19.0 s |\n| hg38 | 22.4, 22.8 s | 22.5, 22.5 s |\n| mtb200 `--dna --write-lcp` | 10.0, 10.0 s | 10.4, 10.6 s |\n\nA second batch of three alternations of the `--write-lcp` build read 15.5 to 15.6 s against 15.8 to 16.3 s on a busier machine. So `--write-lcp` is about 3% slower, in the same direction in every batch. I did not isolate the cause. The only change on that path is `lcp::lcp` in the LCP walk, which may cost more per call than the word-at-a-time `common` on short matches.",
+      "commit": "59e7ecf",
+      "branch": "anchor-ties-cleanup"
+    },
+    {
+      "id": "6a986fb3",
+      "at": "2026-12-14T18:34:16.669778269Z",
+      "author": "Jeb Rosen/5e326871",
+      "text": "`MOST_FAR` and `PARALLEL` in `anchors.rs` timed, 32 threads, load 60 to 110 from other users, every output identical to the default.\n\n- `PARALLEL` at 16,384, 65,536 and 262,144 timed alike on mtb200 (8.6 to 8.7 s), ecoli200 (10.2 to 10.4 s) and hg38 (22.6 to 23.4 s).\n- `MOST_FAR`: hg38 without `--dna` took 59 to 69 s at 0, 64, 128, 256 and 512, and 23 s at 1,024, 4,096 and 65,536. One group needs the slack, the suffixes that open with N, and it holds 516 suffixes with no anchor within `FAR`. CHM13 and hs1 have no such group over 100. mtb200 and ecoli200 do not depend on the value.\n- On a synthetic text of identical low-complexity records, the merge sort beat the anchor comparator once a run had about 500 such suffixes: equal at 100, 2 times faster at 500, 2.4 times at 2,000. A larger `MOST_FAR` loses there.\n\nBoth values stay. `MOST_FAR` at 1,024 is a factor of 2 above hg38's group. An assembly with a bigger N group would build at the merge sort's speed, about 2.5 times slower than the anchors give, with the same output.",
       "commit": "59e7ecf",
       "branch": "anchor-ties-cleanup"
     }
