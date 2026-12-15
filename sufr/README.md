@@ -122,7 +122,7 @@ To order those runs without reading far into the text, we first mark about one p
 Marking the anchors hashes every byte of the text, and finding long runs of one character probes it at every 32nd byte, so a build makes two more passes over the text.
 We then compare two suffixes of a run as far as their next anchor, and after that by the ranks of those anchors.
 We order suffixes that open with a run of one character, such as `N`, by the lengths of their runs, and then by what follows.
-With `--seed-mask`, we merge sort every run.
+With `--seed-mask`, the suffixes of a run agree on every care position, and we order them latest position first.
 Without it, we merge sort a run that holds a suffix with no anchor within 4,096 bytes, except that a run of one character may hold up to 1,024 of them.
 `--memory-budget` sets how many bytes of suffixes and keys we gather in one pass over the text.
 If they need more, we take one pass per budget.

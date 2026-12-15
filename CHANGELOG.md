@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sequences in memory instead of a FASTA file.
 - Add `SuffixArrayBuilder::build_in_memory`, which returns a
   `SuffixArray` that can be searched and writes no file.
+- `sufr create --seed-mask` and `SeedMask` accept a mask of all 1s.
 
 ### Changed
 

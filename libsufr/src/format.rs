@@ -298,8 +298,7 @@ impl Header {
 
 /// A seed mask of care (1) and don't-care (0) positions.
 ///
-/// The first and last positions must be a 1, and at
-/// least one position must be a 0.
+/// The first and last positions must be a 1.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct SeedMask {
     /// The offsets of the care positions, ascending.
@@ -320,9 +319,7 @@ impl SeedMask {
 
     fn from_cares(cares: impl Iterator<Item = Option<bool>>) -> Option<Self> {
         let cares: Vec<bool> = cares.collect::<Option<_>>()?;
-        let valid = cares.first() == Some(&true)
-            && cares.last() == Some(&true)
-            && cares.contains(&false);
+        let valid = cares.first() == Some(&true) && cares.last() == Some(&true);
         valid.then(|| Self {
             positions: (0..cares.len()).filter(|&i| cares[i]).collect(),
         })
@@ -463,7 +460,9 @@ mod tests {
 
     #[test]
     fn test_seed_mask() -> Result<()> {
-        let cases: [(&str, &[usize]); 4] = [
+        let cases: [(&str, &[usize]); 6] = [
+            ("1", &[0]),
+            ("1111", &[0, 1, 2, 3]),
             ("101", &[0, 2]),
             ("11011", &[0, 1, 3, 4]),
             ("110110101", &[0, 1, 3, 4, 6, 8]),
@@ -487,14 +486,14 @@ mod tests {
     #[test]
     fn test_invalid_seed_mask() {
         let invalid = [
-            "", "abc", "1", "11", "111", "1111", "0", "00", "0101", "0111", "1010",
-            "11100", "1021", "1a01",
+            "", "abc", "0", "00", "01", "0101", "0111", "1010", "1110", "11100",
+            "1021", "1a01",
         ];
         for text in invalid {
             assert!(text.parse::<SeedMask>().is_err(), "{text}");
         }
 
-        let invalid: [&[u8]; 6] = [&[], &[1], &[1, 1], &[0, 1], &[1, 0], &[1, 2, 1]];
+        let invalid: [&[u8]; 5] = [&[], &[0], &[0, 1], &[1, 0], &[1, 2, 1]];
         for bytes in invalid {
             assert!(SeedMask::from_bytes(bytes).is_none(), "{bytes:?}");
         }

@@ -2982,17 +2982,20 @@ mod test {
                 .build_to_file(outfile.path())
         };
         assert!(build(&format!("{}01", "1".repeat(20))).is_ok());
-        let err = build(&format!("{}01", "1".repeat(21))).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                BuildError::MaskLength {
-                    max_weight: 21,
-                    max_span: 84
-                }
-            ),
-            "{err}"
-        );
+        assert!(build(&"1".repeat(21)).is_ok());
+        for mask in [format!("{}01", "1".repeat(21)), "1".repeat(22)] {
+            let err = build(&mask).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    BuildError::MaskLength {
+                        max_weight: 21,
+                        max_span: 84
+                    }
+                ),
+                "{mask}: {err}"
+            );
+        }
         Ok(())
     }
 

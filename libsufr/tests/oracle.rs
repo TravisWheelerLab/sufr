@@ -233,7 +233,7 @@ fn table() -> Vec<Case> {
         ..dna("2")
     });
     for input in ["2", "smol", "mostlya1", "mostlya2", "spaced_input"] {
-        for mask in ["101", "1101", "11011", "10111011"] {
+        for mask in ["1", "111", "101", "1101", "11011", "10111011"] {
             cases.push(Case {
                 mask: Some(mask),
                 ..dna(input)
@@ -251,6 +251,7 @@ fn table() -> Vec<Case> {
         for mask in [
             "111111111111111111101",
             "1111111111111111111101",
+            "111111111111111111111",
             "111010010100110111",
         ] {
             cases.push(Case {
@@ -304,6 +305,7 @@ fn table() -> Vec<Case> {
         "10111011",
         "111111111101",
         "1111111111101",
+        "111111111111",
         "111010010100110111",
     ] {
         cases.push(Case {
