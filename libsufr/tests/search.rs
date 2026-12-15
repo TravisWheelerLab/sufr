@@ -221,6 +221,21 @@ fn a_seed_mask_skips_its_dont_care_positions() -> Result<()> {
 }
 
 #[test]
+fn a_query_longer_than_the_seed_mask_matches_on_its_care_positions() -> Result<()> {
+    // ACGC at 0 and ACGT at 4 agree on A?G, so 4 sorts first, and
+    // the bytes after the mask, T then C, descend
+    let file = build(">s\nACGCACGT\n", DNA, Some("101"))?;
+    for (text, suffixes, _) in &MODES[..4] {
+        let label = format!("{text:?} {suffixes:?}");
+        let sa = open(&file, *text, *suffixes, None)?;
+        assert_eq!(sa.search(b"AGGC")?.suffixes()?, [4, 0], "{label}");
+        assert_eq!(sa.search(b"AGGT")?.suffixes()?, [4, 0], "{label}");
+        assert_eq!(sa.search(b"ATCC")?.count(), 0, "{label}");
+    }
+    Ok(())
+}
+
+#[test]
 fn extract_windows_stop_at_the_sequence() -> Result<()> {
     let file = build("2", DNA, None)?;
     let sa = open(&file, SourceKind::Memory, SourceKind::Memory, None)?;

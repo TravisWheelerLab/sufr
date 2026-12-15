@@ -138,7 +138,8 @@ impl SuffixArray {
     }
 
     /// Find the suffixes matching `query`. An error is a failed read of
-    /// the file.
+    /// the file. On a file sorted by a seed mask, a suffix matches when it
+    /// agrees with the query at each care position the query reaches.
     pub fn search(&self, query: &[u8]) -> Result<Hits<'_>, QueryError> {
         Ok(Hits::new(self, self.inner.matching_ranks(query)?))
     }

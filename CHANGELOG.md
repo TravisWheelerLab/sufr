@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove `SuffixArrayBuilder::from_data`, which needed the `unstable`
   feature. Use `from_sequences`.
 
+### Fixed
+
+- A query longer than a seed mask matches every suffix that agrees with
+  it at the mask's care positions. Search could miss some of them.
+
 ## 0.9.0 - 2026-12-05
 
 sufr `0.9.0` builds large genomes faster and checks its input more
