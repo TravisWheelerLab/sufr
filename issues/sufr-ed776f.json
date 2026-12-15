@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-15T00:23:30.894687142Z",
+  "updated_at": "2026-12-15T00:40:56.962867605Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -79,10 +79,10 @@
       "id": "09d75891",
       "at": "2026-12-14T20:24:18.736364061Z",
       "author": "Jeb Rosen/2f032038",
-      "text": "Rewritten at Jeb's request as two commits on `dev` at `ac07845`, on the local branch `in-memory-split` (worktree `.claude/worktrees/in-memory-split` on catalyst), not pushed:\n\n- `bd4cfbe` makes `from_sequences` public and removes `from_data`.\n- `9e1b798` adds `build_in_memory`.\n\nWith `from_data` gone, `check_data` and `BuildError::Data` were dropped. `from_sequences` builds the text itself, so only an empty list can be wrong, and a build returns the new `BuildError::NoSequences` for it.\n\nThe output is two types, not the four of `d0de50a`. `Output` is the file or the vectors. Its methods `create`, `prepare`, `split`, `set_lcp` and `finish` hold every `match`, so `build` has none. `BucketOutput` is one bucket's part of the output, which the parallel sort needs as separate `&mut` slices. As a result, `build_to_file` creates the partial file before the text is checked, so an unwritable output directory is reported before an alphabet error. `a_refused_text_leaves_the_old_file_and_no_other_file` in `libsufr/tests/output.rs` pins that a refused text still leaves no file. 164 tests pass in release, with and without `unstable`.\n\nPR #25 still points at `d0de50a`.",
+      "text": "Rewritten at Jeb's request as two commits on `dev` at `ac07845`, on the local branch `in-memory-split` (worktree `.claude/worktrees/in-memory-split` on catalyst), not pushed:\n\n- `bd4cfbe` makes `from_sequences` public and removes `from_data`.\n- `0ef44c2` adds `build_in_memory`.\n\nWith `from_data` gone, `check_data` and `BuildError::Data` were dropped. `from_sequences` builds the text itself, so only an empty list can be wrong, and a build returns the new `BuildError::NoSequences` for it.\n\nThe output is two types, not the four of `d0de50a`. `Output` is the file or the vectors. Its methods `create`, `prepare`, `split`, `set_lcp` and `finish` hold every `match`, so `build` has none. `BucketOutput` is one bucket's part of the output, which the parallel sort needs as separate `&mut` slices. As a result, `build_to_file` creates the partial file before the text is checked, so an unwritable output directory is reported before an alphabet error. `a_refused_text_leaves_the_old_file_and_no_other_file` in `libsufr/tests/output.rs` pins that a refused text still leaves no file. 164 tests pass in release, with and without `unstable`.\n\nPR #25 still points at `d0de50a`.",
       "commit": "9768d43",
       "branch": "in-memory-split",
-      "edited_at": "2026-12-15T00:23:30.894686622Z"
+      "edited_at": "2026-12-15T00:40:56.962867071Z"
     }
   ],
   "stamps": {
