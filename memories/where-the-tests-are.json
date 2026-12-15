@@ -1,10 +1,10 @@
 {
   "slug": "where-the-tests-are",
-  "text": "Five test files pin results. `libsufr/tests/oracle.rs` builds every small input in `table()` under several flag sets against a reference sort and LCP. `libsufr/tests/search.rs` holds hand-derived search results in all eight storage and cap modes. `libsufr/tests/header.rs` reads back the header of `1.fa` with and without LCP. `libsufr/tests/output.rs` checks that a build, failed or not, leaves no file beside its output. `sufr/tests/cli.rs` pins the CLI and compares 12 fixtures byte for byte.",
+  "text": "Eight test files. In `libsufr/tests`: `oracle.rs` checks every input in `table()` against a reference sort and LCP; `search.rs` holds hand-derived search results in all storage and cap modes; `header.rs` reads back a header; `output.rs` checks a build leaves no stray file; `memory.rs` and `sequences.rs` match builds from memory against builds from files; `anchors.rs` covers the anchor ranks. `sufr/tests/cli.rs` pins the CLI and compares 12 fixtures byte for byte.",
   "created_at": "2026-11-04T06:58:30.824476117Z",
-  "updated_at": "2026-12-08T22:25:02.224509575Z",
+  "updated_at": "2026-12-15T00:55:12.571564744Z",
   "stamp": {
-    "commit": "894c6f0",
+    "commit": "5e6c774",
     "branch": "design-goals"
   }
 }
