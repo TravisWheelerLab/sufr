@@ -3,7 +3,7 @@
   "title": "libsufr: build a suffix array in memory and return a searchable SuffixArray",
   "body": "",
   "type": "feature",
-  "status": "open",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-07T00:37:08.57075934Z",
-  "updated_at": "2026-12-15T00:51:38.631615015Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-15T00:51:38.674840405Z",
+  "closed_at": "2026-12-15T00:51:38.674840405Z",
+  "close_reason": "Landed on `dev` as `bd4cfbe` (`from_sequences`, `from_data` removed) and `0ef44c2` (`build_in_memory`); see the last note for how they differ from PR #25 at `d0de50a`.",
+  "resolution": "done",
   "notes": [
     {
       "id": "e9068c87",
@@ -90,6 +90,9 @@
       "commit": "9c1c452",
       "branch": "in-memory-build"
     },
-    "closed": null
+    "closed": {
+      "commit": "0ef44c2",
+      "branch": "dev"
+    }
   }
 }
