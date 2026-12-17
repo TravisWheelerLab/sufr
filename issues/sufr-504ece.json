@@ -3,7 +3,7 @@
   "title": "Build speed",
   "body": "Each child is an idea for a faster build that leaves the `.sufr` bytes unchanged. None has a measurement yet that shows a gain.\n\n- sufr-3b7426: even out the work across threads in each turn, which now holds sufr-57d0c6 and sufr-d747e5.\n- sufr-ca4103: extend an LCP cache entry back to the start of its stretch.\n\nEach touches a hot loop, so each lands with a before-and-after benchmark board.",
   "type": "milestone",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:20:21.094240015Z",
-  "updated_at": "2026-12-17T18:12:49.253273661Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-17T18:13:22.779653894Z",
+  "closed_at": "2026-12-17T18:13:22.779653894Z",
+  "close_reason": "Every child is closed. Note 3e0019e3 measures how the anchors changed the sort these ideas aimed at.",
+  "resolution": "done",
   "notes": [
     {
       "id": "3e0019e3",
@@ -32,6 +32,9 @@
       "commit": "f154a6b",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "1cb6c2b",
+      "branch": "dev"
+    }
   }
 }
