@@ -13,7 +13,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-04T06:32:37.209874404Z",
-  "updated_at": "2026-11-16T18:46:55.059225465Z",
+  "updated_at": "2026-12-17T18:13:56.364268217Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -30,10 +30,10 @@
       "id": "7de5ea53",
       "at": "2026-11-13T21:30:44.309648281Z",
       "author": "Jeb Rosen/7a6b35e4",
-      "text": "bb556b8 on branch `worktree-release-0.8.0` deletes `data/expected/1s.sufr` and `data/inputs/abba.sufr`, two of the three dead files in item A. Both were still format 6 when that commit rebuilt the tested fixtures at format 7. `data/expected/locate2.out` is the third and is still there.",
+      "text": "bb556b8, now on dev, deletes `data/expected/1s.sufr` and `data/inputs/abba.sufr`, two of the three dead files in item A. Both were still format 6 when that commit rebuilt the tested fixtures at format 7. `data/expected/locate2.out` is the third, and no test reads it at 1cb6c2b. At that commit `data/expected/` holds 12 `.sufr` files, and `data/inputs/` holds three `.sufr` copies, `1`, `2` and `3`, each byte-identical to the file of the same name in `data/expected/`. Sixteen lines of the tests name them.",
       "commit": "e54369c",
       "branch": "worktree-release-0.8.0",
-      "edited_at": "2026-11-16T18:46:55.059225059Z"
+      "edited_at": "2026-12-17T18:13:56.364267196Z"
     }
   ],
   "stamps": {
