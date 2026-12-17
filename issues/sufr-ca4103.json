@@ -3,7 +3,7 @@
   "title": "A cache entry could extend backward to the start of its stretch",
   "body": "`LcpCache` in `libsufr/src/lcp.rs` keys a slot by the distance between two suffixes and the 64 KiB block of the smaller one. An entry covers positions from where it was made to the end of the stretch of equality, so a block's first comparison at an earlier position misses and walks the stretch again, about a dozen walks per block in random order.\n\n## Proposal\n\nWhen `suffix_lcp` sets an entry, walk backward from the two starts while the bytes before them are equal and record the entry from there, so it covers the whole stretch and a block pays one walk. Worth doing only if a repeat-heavy board asks for it: long-repeats-100.fa takes 3.2 s at 276640b.",
   "type": "feature",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": "sufr-504ece",
@@ -13,16 +13,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-05T11:27:25.087571636Z",
-  "updated_at": "2026-12-02T20:20:21.198133869Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-17T18:13:22.577857107Z",
+  "closed_at": "2026-12-17T18:13:22.577857107Z",
+  "close_reason": "Dropped. `LcpCache` serves only `merge_sort`, which since the anchors (e07a7fe) orders just the tie runs that `Anchors::order` declines, and masked builds never call it. With anchors, the long-repeats fixture sorts in 3.4 s against 32 s without (note 3e0019e3 on sufr-504ece). A backward-extended entry would mainly speed the anchors-off path.",
+  "resolution": "dropped",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "276640b",
       "branch": "construction"
     },
-    "closed": null
+    "closed": {
+      "commit": "1cb6c2b",
+      "branch": "dev"
+    }
   }
 }
