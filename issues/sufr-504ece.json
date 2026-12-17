@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-02T20:20:21.094240015Z",
-  "updated_at": "2026-12-02T20:30:36.228266928Z",
+  "updated_at": "2026-12-17T18:12:49.253273661Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "3e0019e3",
+      "at": "2026-12-17T18:12:49.253270976Z",
+      "author": "jeb/594670ec",
+      "text": "Builds on dev at 1cb6c2b with anchors on and off. A scratch program called `SuffixArrayBuilder::with_anchors` (feature `unstable`) on the 100 MiB fixtures of `benchmarks/`, with 16 threads on a 16-core WSL machine with 11 GB. Each setting ran twice, interleaved. My own earlier builds left a load average of 5 when these started. Sort is the sum of the `Sorted ... buckets` log lines, which include writing each bucket. All DNA builds used `--dna`, and protein used the byte alphabet.\n\n| fixture | anchors | sort | gather | total |\n|---|---|---|---|---|\n| normal | on | 0.91, 0.94 s | 1.04, 1.03 s | 2.23, 2.29 s |\n| normal | off | 0.89, 0.78 s | 1.06, 1.00 s | 2.23, 2.02 s |\n| long-repeats | on | 3.54, 3.30 s | 1.02, 1.01 s | 5.08, 4.81 s |\n| long-repeats | off | 32.18, 32.81 s | 1.01, 0.98 s | 33.36, 34.05 s |\n| long-n | on | 1.20, 1.29 s | 1.08, 1.08 s | 2.64, 2.74 s |\n| long-n | off | 3.45, 4.28 s | 1.10, 1.11 s | 4.83, 5.69 s |\n| protein | on | 0.91, 0.84 s | 1.05, 1.02 s | 2.43, 2.31 s |\n| protein | off | 0.86, 0.88 s | 1.03, 1.01 s | 2.22, 2.30 s |\n\n- With anchors on, `merge_sort` orders only the tie runs that `Anchors::order` declines. On long-repeats, where most suffixes tie, anchors cut the sort from 32 s to 3.4 s.\n- On normal DNA and protein the two settings sort alike, so tie runs cost little there either way.\n- Several spikes under this milestone aimed at `merge_sort`'s share of the sort, measured before anchors on hg38 and hs1 at 48 threads. This machine cannot repeat those numbers, and nobody has timed hs1's GGAAT satellites with anchors. On the synthetic repeats, though, anchors remove most of the cost those spikes went after.\n- sufr-ca4103 recorded 3.2 s for long-repeats-100 at 276640b, against 32 s with anchors off here. The machines differ, so this does not show a regression, but nobody has timed the anchors-off path since f154a6b changed what the LCP cache keeps.",
+      "commit": "1cb6c2b",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f154a6b",
