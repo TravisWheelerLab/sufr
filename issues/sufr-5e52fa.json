@@ -3,7 +3,7 @@
   "title": "Can partitions be ranges of 64-bit keys taken from a sample, with no buckets?",
   "body": "Partition edges today fall on bucket edges. The count pass builds a histogram over every bucket, and `cut_partitions` or `cut_to_target` cuts it.\n\n## Proposal\n\nDrop buckets. Take the 64-bit keys of a sample of suffixes from random positions, sort the sample, and put partition edges at its quantiles, so that each partition is a range of keys holding about T suffixes. The count pass then counts suffixes per partition, finding each suffix's partition by its key. The gather scan finds partitions the same way.\n\n## Cost\n\n- Finding a suffix's partition takes a search over the edges, or a table on the top bits plus a comparison, in place of one table lookup. That cost falls on every suffix in both the count and the gather passes.\n- Reading the sample costs random reads of the text.\n- Partition sizes are estimates until the count pass has run.\n\n## Open\n\n- A run of equal keys is the only unit that cannot be split, as with pivots in sufr-6a0e9a.\n- Whether it beats wider buckets (sufr-d217b7) or pivots once both have numbers. It is the most different of the three, so it is planned last of them.",
   "type": "spike",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": "sufr-3b7426",
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-12-03T03:22:00.557104059Z",
-  "updated_at": "2026-12-03T08:27:21.476207234Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-17T18:13:22.508213646Z",
+  "closed_at": "2026-12-17T18:13:22.508213646Z",
+  "close_reason": "Dropped on Jack's summary in note 46494713 on sufr-3b7426: with the gather arena the count pass takes 0.14 s, and partitions are balanced enough that removing the histogram gains little. The other aim, splitting hs1's slow satellite buckets, rested on `merge_sort` ordering their tie runs, which the anchors now do (note 3e0019e3 on sufr-504ece).",
+  "resolution": "dropped",
   "notes": [
     {
       "id": "b44a960e",
@@ -33,6 +33,9 @@
       "commit": "f154a6b",
       "branch": "turn-sort"
     },
-    "closed": null
+    "closed": {
+      "commit": "1cb6c2b",
+      "branch": "dev"
+    }
   }
 }
