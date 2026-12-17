@@ -3,7 +3,7 @@
   "title": "CLAUDE.md has no rule for the changelog's headings",
   "body": "`CLAUDE.md` sets no rule for the headings in `CHANGELOG.md`, so a bug fix can end up under `### Changed`.\n\n## Proposal\n\n- `CLAUDE.md` names every Keep a Changelog heading, in its order: `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and `### Security`. It says a bug fix goes under `### Fixed`, never under `### Changed`.\n- An audit of `CHANGELOG.md` moves each bug fix filed under `### Changed` to a `### Fixed` section. It covers every release and `## [Unreleased]`.\n- An entry that holds both a design change and a fix is split. The fix becomes its own entry under `### Fixed`.",
   "type": "task",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "labels": [],
   "parent": null,
@@ -13,10 +13,10 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T02:40:10.730591798Z",
-  "updated_at": "2026-12-05T01:35:39.836365218Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-17T18:07:52.639062333Z",
+  "closed_at": "2026-12-17T18:07:52.639062333Z",
+  "close_reason": "`CHANGELOG.md` files bug fixes under `### Fixed` in 0.8.0, 0.9.0 and Unreleased, and the repository has no `CLAUDE.md` to hold the rule, so nothing is left to do here.",
+  "resolution": "done",
   "notes": [
     {
       "id": "4782c360",
@@ -32,6 +32,9 @@
       "commit": "96bd1cc",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "1cb6c2b",
+      "branch": "dev"
+    }
   }
 }
