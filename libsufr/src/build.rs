@@ -320,7 +320,7 @@ impl SuffixArrayBuilder {
     fn in_memory<W: Int>(self) -> Result<SuffixArray, BuildError> {
         let write_lcp = self.write_lcp;
         let (mut suffixes, mut lcps) = (vec![], vec![]);
-        let output = Output::<W>::Memory {
+        let output: Output::<'_, W> = Output::Memory {
             suffixes: &mut suffixes,
             lcps: write_lcp.then_some(&mut lcps),
         };
